@@ -147,6 +147,7 @@ export function expand(vevents, fromMs, toMs) {
   const push = (v, startMs, endMs, allDay, wall, endWall) => {
     if (endMs <= fromMs || startMs >= toMs) return;
     out.push({ uid: v.UID ? v.UID.value : '', title: unesc(v.SUMMARY && v.SUMMARY.value) || '(no title)', location: unesc(v.LOCATION && v.LOCATION.value) || null,
+      description: unesc(v.DESCRIPTION && v.DESCRIPTION.value) || null, url: (v.URL && v.URL.value) || null,
       allDay, start: allDay ? isoDate(wall) : new Date(startMs).toISOString(), end: allDay ? isoDate(endWall) : new Date(endMs).toISOString() });
   };
   for (const v of vevents) {

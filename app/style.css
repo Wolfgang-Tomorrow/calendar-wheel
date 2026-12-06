@@ -57,11 +57,9 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 .round svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
 .round:focus-visible,#panel button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 #settings :focus-visible{outline:2px solid var(--ok);outline-offset:2px}
-#gear{top:calc(env(safe-area-inset-top) + 10px);left:12px}
+#gear{bottom:calc(env(safe-area-inset-bottom) + 12px);right:14px;z-index:6}
 #today{bottom:calc(env(safe-area-inset-bottom) + 12px);left:14px}
-#more{bottom:calc(env(safe-area-inset-bottom) + 12px);right:14px}
-#more svg{transition:transform .25s}#more.on svg{transform:rotate(45deg)}#more.on{color:var(--accent)}
-#panel{position:absolute;z-index:5;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 8px);max-height:min(52%,460px);overflow:hidden;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 16px;box-shadow:0 8px 30px rgba(0,0,0,.12);touch-action:none;transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .2s;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+#panel{position:absolute;z-index:5;left:0;right:0;top:0;max-height:min(52%,460px);overflow:hidden;background:var(--panel);border:0;border-radius:0;padding:calc(env(safe-area-inset-top) + 10px) 18px 0;box-shadow:none;touch-action:none;transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .2s;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 #panel.arc{border-radius:18px 18px 0 0;box-shadow:none}
 #panel.hidden{transform:translateY(-12px);opacity:0;pointer-events:none}
 #panel h2{margin:0;font-size:22px;font-weight:500;line-height:1.2;white-space:nowrap;overflow:hidden;flex:none;display:grid;grid-template-columns:4.6em 1fr 4.4em auto;column-gap:.4em;align-items:baseline;font-variant-numeric:tabular-nums}
@@ -133,30 +131,44 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #settings input:not([type=checkbox]):focus{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok)}
 #settings .add{margin-top:8px}#settings summary{min-height:44px;display:flex;align-items:center;color:var(--accent);cursor:pointer}
 #settings .err{color:var(--accent)}
-@media (prefers-reduced-motion:reduce){#panel,#settings,#more svg{transition:none}}
+@media (prefers-reduced-motion:reduce){#panel,#settings,#evsheet .card{transition:none}}
 
 /* ---- wide screens: Mac full screen, iPad landscape */
 body.wide #stage{cursor:grab}body.wide #stage:active{cursor:grabbing}
-body.wide #panel{left:auto;right:16px;top:16px;bottom:16px;width:min(420px,32vw);max-height:none;padding:22px 24px;border-radius:22px;transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .2s}
+body.wide #panel{left:auto;right:0;top:0;bottom:0;width:min(420px,32vw);max-height:none;padding:22px 24px;border-radius:0;border:0;box-shadow:none;transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .2s}
 body.wide #panel.arc{border-radius:18px 18px 0 0;box-shadow:none}
 #panel.hidden{transform:translateX(24px)}
 body.wide #panel h2{font-size:28px}
 body.wide #panel .sub,body.wide #panel dl,body.wide #panel li{font-size:16px}
 body.wide #panel .grid button{height:44px;font-size:16px}
-body.wide #more{right:24px;bottom:24px}
-body.wide #panel:not(.hidden)~#more,body.wide #more.on{right:calc(min(420px,32vw) + 40px)}
+body.wide #gear{right:calc(min(420px,32vw) + 24px);bottom:24px;left:auto;top:auto}
 body.wide #today{left:24px;bottom:24px}
-body.wide #gear{left:24px;top:20px}
 body.wide #top{font-size:19px;top:30px}
 body.wide #settings{inset:auto;left:50%;top:50%;width:min(560px,92vw);max-height:86vh;transform:translate(-50%,-50%);border-radius:22px;border:1px solid var(--line);box-shadow:0 20px 60px rgba(0,0,0,.25);padding:0 28px 24px}
 body.wide #settings .sbar{margin:0 -28px;padding:20px 28px 12px}
 body.wide #settings.hidden{transform:translate(-50%,-46%);opacity:0;pointer-events:none}
 body.wide #scrim{position:absolute;inset:0;z-index:5;background:rgba(0,0,0,.18)}
 #hint{display:none}
-body.wide #hint{display:block;position:absolute;right:28px;top:30px;max-width:300px;text-align:right;line-height:1.5;font-size:13px;color:var(--soft);pointer-events:none;letter-spacing:.01em}
-body.wide #panel:not(.hidden)~#hint{display:none}
+body.wide #hint{display:block;position:absolute;right:calc(min(420px,32vw) + 96px);bottom:26px;max-width:300px;text-align:right;line-height:1.5;font-size:13px;color:var(--soft);pointer-events:none;letter-spacing:.01em}
+
 @media (hover:hover){.round:hover{border-color:var(--ink)}#panel .lk:hover{text-decoration:underline}.grid button:hover{background:var(--wk)}}
 
 /* readouts float over the drawing on a soft card so they stay legible */
 #top{left:50%;right:auto;transform:translateX(-50%);max-width:calc(100% - 140px);padding:6px 14px;border-radius:16px;background:var(--panel);border:1px solid var(--line);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 body.wide #hint{padding:8px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line)}
+
+/* event details */
+#panel [data-ev]{cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#evsheet{position:absolute;inset:0;z-index:8;background:rgba(0,0,0,.22);display:grid;place-items:center;padding:20px;transition:opacity .2s}
+#evsheet.hidden{opacity:0;pointer-events:none}
+#evsheet .card{width:min(420px,100%);max-height:80%;overflow:auto;background:var(--bg);color:var(--ink);border-radius:20px;padding:20px 20px 16px;box-shadow:0 20px 60px rgba(0,0,0,.3);transition:transform .2s}
+#evsheet.hidden .card{transform:translateY(10px)}
+#evsheet h2{margin:0 0 6px;font-size:22px;font-weight:600;line-height:1.25}
+#evsheet .when{color:var(--soft);margin:0 0 12px;font-size:15px}
+#evsheet dl{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:0 0 14px;font-size:15px}
+#evsheet dt{color:var(--soft)}#evsheet dd{margin:0;overflow-wrap:anywhere}
+#evsheet .desc{white-space:pre-wrap;font-size:15px;margin:0 0 14px;max-height:40vh;overflow:auto}
+#evsheet a{color:var(--accent)}
+#evsheet .acts{display:flex;gap:10px}
+#evsheet .acts button{flex:1;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit}
+#evsheet .acts .go{border-color:#1fbf4a;color:#169c3b;font-weight:600}

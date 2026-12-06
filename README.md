@@ -11,8 +11,8 @@ bottom. The interactive page turns through any year; Python also draws a static 
 - **Zoom:** pinch: every 35% spread or squeeze snaps one level (Day, Week, Fortnight, Month, Two months,
   Season, Year; the phone starts at Week). On a Mac, pinch on the trackpad or scroll up and down; keys ↑ ↓. Zooming never pans or turns the wheel.
 - **Detail panel (+):** the same at every zoom: week, month, season and year on top; sunrise, sunset, daylight and moon; official high and low water times from the Instituto Hidrográfico for the nearest station to the chosen place (Tavira uses Vila Real de Santo António), fetched through the site's public `/tides`; multi-day events, then the 3 days before and after with their events; the selected day is bold in a red box, and the panel follows as you spin.
-- **Buttons:** ◎ (lower left) jumps to today, + (lower right) opens and closes the detail panel,
-  ⚙ (upper left) opens settings. Events that last more than a day show as coloured arcs in the outermost ring, outside the days. Season names slide along their slice to stay on screen. Taps on the wheel do nothing. The panel takes the same gestures.
+- **Buttons:** ◎ (lower left) jumps to today, ⚙ (lower right) opens settings. The detail panel is always open;
+  tap an event in it for details, hold it to open it in your calendar app. Events that last more than a day show as coloured arcs in the outermost ring, outside the days. Season names slide along their slice to stay on screen. Taps on the wheel do nothing. The panel takes the same gestures.
 
 ## Build
 ```sh

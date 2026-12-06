@@ -308,7 +308,7 @@ function measure() {
   LEVELS = isWide() ? ALL_LEVELS : ALL_LEVELS.slice(1);
   if (typeof level !== 'undefined' && !LEVELS.includes(level)) level = LEVELS[0];
   const sb = $('safe').getBoundingClientRect().height, wide = isWide();
-  const dock = wide && !$('panel').classList.contains('hidden') ? Math.min(420, innerWidth * .32) + 24 : 0;
+  const dock = wide ? Math.min(420, innerWidth * .32) + 24 : 0;   // the panel is always open
   const W = innerWidth - dock;
   view = { W, H: innerHeight, ax: W / 2, ay: innerHeight - sb - (wide ? 44 : 34), fw: Math.min(W, innerHeight * 1.3), wide };
   document.body.classList.toggle('wide', wide);
@@ -431,14 +431,29 @@ function render() {
   const pxDay = st.k * 2 * Math.PI * 877 / 365.25;
   const key = (pxDay > 10 ? 'zd ' : '') + (pxDay > 22 ? 'zw ' : '') + (st.k * 100 > 28 ? 'zk ' : '') + (st.k > .42 ? 'zm' : '');
   if (key !== lodKey) { S.setAttribute('class', key); lodKey = key; }
-  // season names slide along their slice to stay on screen (and clear of the phone panel)
-  const hv = Math.asin(Math.min(1, (view.W / 2 - 16) / (669 * st.k))) * 180 / Math.PI, cur = -st.th;
+  // Season names stay in the middle of their slice while the whole slice is on screen. When part of
+  // it is off screen they slide to stay in the part you can see, and once the slice leaves the screen
+  // the name rides out with it at its edge (never blinking back to the middle).
+  const SR = 669 * st.k, cur = -st.th, m = 14;
+  const covered = panelArc && SR < panelArc.r;          // the phone panel hides the season ring
+  const onScreen = a => { const t = rad(a + st.th), x = cx - SR * Math.sin(t), y = cy + SR * Math.cos(t); return !covered && x > m && x < view.W - m && y > m && y < view.H - m; };
   for (const L of labels) if (L.s0 !== null) {
-    const lo = Math.max(L.s0 + L.hw, cur - hv + L.hw), hi = Math.min(L.s1 - L.hw, cur + hv - L.hw);
-    // on screen: stay as central as the slice allows; once the slice leaves the screen the name rides
-    // out with it at its edge (never jumps back to the middle of the slice)
-    const e0 = L.s0 + L.hw, e1 = L.s1 - L.hw;
-    const a = lo <= hi ? Math.min(hi, Math.max(lo, L.mid)) : e0 <= e1 ? Math.min(e1, Math.max(e0, cur)) : L.mid;
+    const N = 48, step = (L.s1 - L.s0) / N, vis = [];
+    for (let i = 0; i <= N; i++) vis.push(onScreen(L.s0 + i * step));
+    let a = L.mid;
+    if (!vis.every(Boolean)) {
+      // the visible stretch of the slice nearest the cursor
+      let best = null;
+      for (let i = 0; i <= N; i++) if (vis[i]) {
+        let j = i; while (j < N && vis[j + 1]) j++;
+        const lo = L.s0 + i * step, hi = L.s0 + j * step, d = cur < lo ? lo - cur : cur > hi ? cur - hi : 0;
+        if (!best || d < best.d) best = { lo, hi, d };
+        i = j;
+      }
+      const e0 = L.s0 + L.hw, e1 = L.s1 - L.hw;
+      if (best && best.hi - best.lo >= 2 * L.hw) a = Math.min(best.hi - L.hw, Math.max(best.lo + L.hw, L.mid));
+      else a = e0 <= e1 ? Math.min(e1, Math.max(e0, best ? (best.lo + best.hi) / 2 : cur)) : L.mid;
+    }
     if (Math.abs(a - L.r) > .05) {
       const [x, y] = dir(a).map(v => f1(v * 669));
       L.r = a; L.x = x; L.y = y; L.f = null;
@@ -454,39 +469,49 @@ function render() {
   paintHub(cy);
   shapePanel(cx, cy);
 }
-// Phone: the open panel runs from the very top of the screen (over the gear and the date readout)
-// down to the ring below, its bottom edge curving with that ring. When the rings are too small to hold
-// it (season and year zoom), it falls back to a plain card.
-let panelShape = '', panelArc = null;
+// Phone: the panel is always open. It starts at the very top edge and its lower edge is always a
+// curve married to the wheel:
+//  - bowl: it is cut by the inner circle of the season ring (or the month ring, or the day ring,
+//    whichever leaves it a useful height). When that circle is narrower than the screen the panel
+//    becomes the oblong framed by the wheel's inner circle, and its text starts lower to fit.
+//  - cap: when the whole wheel is on screen (fully zoomed out) the panel fills the top and its lower
+//    edge hugs the wheel's rim from above without touching it.
+let panelShape = '', panelArc = null, panelCap = null;
 function shapePanel(cx, cy) {
   const p = $('panel');
-  if (isWide() || p.classList.contains('hidden')) { if (panelShape) { p.removeAttribute('style'); p.classList.remove('arc'); panelShape = ''; } return; }
-  const top = p.offsetTop, left = 10, w = view.W - 20;
-  // sit on the innermost ring edge that leaves the panel a useful height: the season ring when it is
-  // in view (month zoom), the month ring at week and fortnight zoom, the day ring when closest
-  let r = 0, sag = Infinity, h = 0;
-  for (const ring of [R.seasonIn, R.monthIn, R.dayIn]) {
-    const rr = ring * st.k - 8, hh = cy + rr - top;
-    const ss = rr > w / 2 ? rr - Math.sqrt(rr * rr - (w / 2) ** 2) : Infinity;   // how far the curve rises at the edges
-    const corners = Math.hypot(w / 2 + 4, cy - top) < rr;   // the circle must not cut the header
-    if (corners && ss < 150 && hh > Math.max(260, view.H * .34) && hh < view.H - 130) { r = rr; sag = ss; h = hh; break; }
+  if (isWide()) { if (panelShape) { p.removeAttribute('style'); panelShape = ''; panelArc = panelCap = null; panelFade(); } return; }
+  const W = view.W, H = view.H, safe = $('safe').getBoundingClientRect().height;
+  const rimR = R.rim * st.k, gap = 10;
+  let r = 0;
+  panelArc = panelCap = null;
+  if (cy + rimR <= H - 4 && cy - rimR - gap > H * .3) panelCap = { cx, cy, r: rimR + gap };
+  else for (const ring of [R.seasonIn, R.monthIn, R.dayIn]) {
+    const rr = ring * st.k - 8, bottom = cy + rr;
+    if (rr > 110 && bottom > H * .34 && bottom < H - 120) { r = rr; break; }
   }
-  let key;
-  panelArc = null;
-  if (r) {
+  let key, css;
+  if (panelCap) {
+    const { r: rg } = panelCap;
+    let hp, path;
+    if (rg >= W / 2) { hp = cy - Math.sqrt(rg * rg - (W / 2) ** 2); path = `M0 0H${W}V${hp.toFixed(1)}A${rg.toFixed(1)} ${rg.toFixed(1)} 0 0 0 0 ${hp.toFixed(1)}Z`; }
+    else { hp = cy; path = `M0 0H${W}V${cy.toFixed(1)}H${(cx + rg).toFixed(1)}A${rg.toFixed(1)} ${rg.toFixed(1)} 0 0 0 ${(cx - rg).toFixed(1)} ${cy.toFixed(1)}H0Z`; }
+    key = `cap ${Math.round(hp)} ${Math.round(rg)} ${Math.round(cx)}`;
+    css = { height: hp + 'px', maxHeight: 'none', clipPath: `path('${path}')`, padding: '' };
+  } else if (r) {
     panelArc = { cx, cy, r };
-    key = `arc ${Math.round(h)} ${Math.round(r)} ${Math.round(cx)} ${Math.round(cy)}`;
-    if (key !== panelShape) {
-      p.classList.add('arc');
-      p.style.height = h + 'px'; p.style.maxHeight = 'none';
-      p.style.clipPath = `circle(${r.toFixed(1)}px at ${(cx - left).toFixed(1)}px ${(cy - top).toFixed(1)}px)`;
-      p.style.paddingBottom = '0px';
-    }
+    // where the header fits inside the circle: the circle's chord must be as wide as the header
+    const hw = Math.min(W - 36, 340), top0 = cy - r, d = r - Math.sqrt(Math.max(0, r * r - (hw / 2) ** 2));
+    const ptop = Math.max(safe + 10, top0 + d + 6), side = Math.max(18, (W - Math.min(W, 2 * r)) / 2 + 12);
+    key = `bowl ${Math.round(cy + r)} ${Math.round(r)} ${Math.round(cx)} ${Math.round(ptop)}`;
+    css = { height: (cy + r) + 'px', maxHeight: 'none', clipPath: `circle(${r.toFixed(1)}px at ${cx.toFixed(1)}px ${cy.toFixed(1)}px)`, padding: `${ptop.toFixed(0)}px ${side.toFixed(0)}px 0` };
   } else {
     key = 'card';
-    if (key !== panelShape) { p.classList.remove('arc'); p.style.height = ''; p.style.maxHeight = ''; p.style.clipPath = ''; p.style.paddingBottom = ''; }
+    css = { height: '', maxHeight: '', clipPath: '', padding: '' };
   }
-  if (key !== panelShape) { panelShape = key; if (pBase !== null) paintPanel(); else panelFade(); }
+  if (key !== panelShape) {
+    Object.assign(p.style, css);
+    panelShape = key; if (pBase !== null) paintPanel(); else panelFade();
+  }
 }
 const draw = () => { if (!queued) { queued = true; requestAnimationFrame(render); } };
 
@@ -509,7 +534,7 @@ function paintHub(cy) {
   $('h5').textContent = holOf(dn) ? holOf(dn)[0] : '';   // only a holiday name, never month or season
   const top = $('top');
   top.textContent = `${fmt(dn, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}${level !== 'day' && level !== 'year' ? '  ·  ' + unitName(level, dn) : ''}`;
-  top.classList.toggle('show', cy < 70 && (isWide() || $('panel').classList.contains('hidden')));   // the phone panel shows the date itself
+  top.classList.toggle('show', cy < 70 && isWide());   // on the phone the panel shows the date itself
   paintPanel();
 }
 
@@ -561,6 +586,11 @@ function onDown(e) {
   stop();
   if (!touch) e.currentTarget.setPointerCapture(e.pointerId);
   g = { id: e.pointerId, touch, x0: e.clientX, y0: e.clientY, t0: performance.now(), mode: 'tap', src: e.currentTarget, target: e.target };
+  const evEl = e.target.closest && e.target.closest('#panel [data-ev]');
+  if (evEl) {                                  // hold an event to open it in the calendar app
+    const G = g;
+    G.lp = setTimeout(() => { if (g === G && G.mode === 'tap') { G.mode = 'long'; const ev = evById.get(evEl.dataset.ev); if (ev) { if (navigator.vibrate) navigator.vibrate(12); openInCalendar(ev); } } }, 550);
+  }
 }
 const DAYS_PER_CIRCLE = { day: 14, week: 49, fortnight: 80, month: 120, twomonths: 180, season: 240, year: 365.25 };
 function pivot() {
@@ -607,6 +637,8 @@ function onUp(e) {
   }
   if (e.pointerId !== g.id) return;
   const G = g; g = null;
+  clearTimeout(G.lp);
+  if (G.mode === 'long') return;
   if (G.mode === 'tap') return performance.now() - G.t0 < 450 && G.src.id === 'panel' && tap(e.clientX, e.clientY, G.src, G.target);
   if (G.mode === 'time') fling(G.hist || []);
 }
@@ -638,10 +670,12 @@ for (const el of [S, $('panel')]) {
   el.addEventListener('pointercancel', onUp);
 }
 document.addEventListener('gesturestart', e => e.preventDefault());
-document.addEventListener('touchmove', e => { if (!e.target.closest('#settings')) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', e => { if (!e.target.closest('#settings,#evsheet .card')) e.preventDefault(); }, { passive: false });
 
 // taps on the wheel do nothing; in the detail panel a date opens that day
 function tap(x, y, src, target) {
+  const ev = target.closest('[data-ev]');
+  if (ev && evById.has(ev.dataset.ev)) return showEvent(evById.get(ev.dataset.ev));
   const t = target.closest('[data-dn]');
   if (t) goTo(LEVELS.includes(t.dataset.lv) ? t.dataset.lv : LEVELS[0], +t.dataset.dn);
 }
@@ -670,26 +704,66 @@ $('panel').addEventListener('wheel', e => S.dispatchEvent(new WheelEvent('wheel'
 
 addEventListener('keydown', e => {
   if (e.target.closest('select,input')) return;
-  if (e.key === 'Escape') { closeSettings(); showPanel(false); }
+  if (e.key === 'Escape') { closeSettings(); closeEvent(); }
   if (e.key === 'ArrowRight') step(1);
   if (e.key === 'ArrowLeft') step(-1);
   if (e.key === 'ArrowUp') zoomStep(1);
   if (e.key === 'ArrowDown') zoomStep(-1);
   if (e.key === 't') goTo(level, todayDn(), 600);
-  if (e.key === 'p' || e.key === '+') showPanel();
 });
 
 // ---------------------------------------------------------------- buttons
 $('today').addEventListener('click', () => goTo(level, todayDn(), 600));
-$('more').addEventListener('click', () => showPanel());
 $('gear').addEventListener('click', openSettings);
-function showPanel(on) {
-  const p = $('panel'), open = on ?? p.classList.contains('hidden');
-  p.classList.toggle('hidden', !open); $('more').classList.toggle('on', open);
-  $('more').setAttribute('aria-expanded', open);
-  if (open) paintPanel();
-  hubKey = ''; draw();
-  if (isWide()) relayout();
+
+// ---------------------------------------------------------------- event details
+// Tap an event in the panel for everything about it; hold it to open it in your calendar app.
+const evIds = new WeakMap(), evById = new Map();
+let evSeq = 0;
+function evKey(e) { let k = evIds.get(e); if (!k) { k = 'e' + (++evSeq); evIds.set(e, k); evById.set(k, e); } return k; }
+const connOf = e => account && account.connections.find(c => String(e.cal).startsWith(c.id + ':'));
+function whenText(e) {
+  const d = ms => new Date(ms).toLocaleDateString('en-GB', { timeZone: place().tz, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  if (e.allDay) {
+    const a = Math.round(e.s / DAY), b = Math.round(e.en / DAY) - 1;
+    return a >= b ? `${fmt(a, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · all day` : `${fmt(a, { weekday: 'long', day: 'numeric', month: 'long' })} – ${fmt(b, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}`;
+  }
+  const same = d(e.s) === d(e.en - 1);
+  return same ? `${d(e.s)} · ${hhmm(e.s)}–${hhmm(e.en)}` : `${d(e.s)} ${hhmm(e.s)} – ${d(e.en)} ${hhmm(e.en)}`;
+}
+function showEvent(e) {
+  const cal = calendars.find(c => c.id === e.cal), conn = connOf(e);
+  const url = e.url && /^https?:\/\//i.test(e.url) ? e.url : null;
+  const card = $('evsheet').querySelector('.card');
+  card.innerHTML = `<h2>${sw(e)}${esc(e.title || '(no title)')}</h2><p class="when">${esc(whenText(e))}</p>
+    <dl>${cal ? `<dt>Calendar</dt><dd>${esc(cal.name)}${conn ? ` <small>(${conn.source === 'google' ? 'Google' : conn.type === 'caldav' ? 'iCloud' : 'iCal link'})</small>` : ''}</dd>` : ''}
+    ${e.location ? `<dt>Where</dt><dd><a href="https://maps.apple.com/?q=${encodeURIComponent(e.location)}" target="_blank" rel="noopener">${esc(e.location)}</a></dd>` : ''}
+    ${url ? `<dt>Link</dt><dd><a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a></dd>` : ''}</dl>
+    ${e.description ? `<p class="desc">${esc(e.description)}</p>` : ''}
+    <div class="acts"><button class="go">Open in calendar</button><button class="x">Close</button></div>`;
+  card.querySelector('.go').onclick = () => openInCalendar(e);
+  card.querySelector('.x').onclick = closeEvent;
+  $('evsheet').classList.remove('hidden');
+}
+function closeEvent() { $('evsheet').classList.add('hidden'); }
+$('evsheet').addEventListener('click', e => { if (e.target.id === 'evsheet') closeEvent(); });
+// A web page can't open one exact event in another app, so: Google events open Google Calendar on
+// that day; on iPhone, iPad and Mac the calshow: link opens Apple Calendar at the event's date and
+// time; anywhere else you get the event as an .ics file, which your calendar app opens.
+function openInCalendar(e) {
+  const conn = connOf(e), t = ymd(Math.floor((e.s + (e.allDay ? 0 : 0)) / DAY));
+  if (conn && conn.source === 'google') { window.open(`https://calendar.google.com/calendar/r/day/${t.y}/${t.m + 1}/${t.d}`, '_blank', 'noopener'); return; }
+  if (/iPhone|iPad|Macintosh/.test(navigator.userAgent)) { location.href = 'calshow:' + Math.round(e.s / 1000 - 978307200); return; }
+  const z = ms => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const dd = ms => new Date(ms).toISOString().slice(0, 10).replace(/-/g, '');
+  const icsEsc = v => String(v).replace(/[\\;,]/g, m => '\\' + m).replace(/\n/g, '\\n');
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Calendar Wheel//EN', 'BEGIN:VEVENT', 'UID:' + (e.uid || evKey(e)) + '@calendar-wheel', 'DTSTAMP:' + z(Date.now()),
+    e.allDay ? 'DTSTART;VALUE=DATE:' + dd(e.s) : 'DTSTART:' + z(e.s), e.allDay ? 'DTEND;VALUE=DATE:' + dd(e.en) : 'DTEND:' + z(e.en),
+    'SUMMARY:' + icsEsc(e.title || ''), ...(e.location ? ['LOCATION:' + icsEsc(e.location)] : []), 'END:VEVENT', 'END:VCALENDAR'];
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/calendar' }));
+  a.download = (e.title || 'event').replace(/[^\w -]+/g, '').slice(0, 40) + '.ics';
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 
 // ---------------------------------------------------------------- tides
@@ -746,7 +820,7 @@ const PANEL_SPAN = 21;                 // days built on each side of the centre
 let pBase = null, pEv = null, pSet = '', pOn = '', pPos = 0, pTarget = 0, pAnim = null;
 function panelDay(d, dn, multiSet) {
   const t = ymd(d), hol = holOf(d), ev = eventsOn(d).filter(e => !multiSet.has(e)).sort((x, y) => (y.allDay - x.allDay) || x.s - y.s);
-  const rows = ev.map(e => `<li><span class="k">${e.allDay ? 'All day' : hhmm(e.s)}</span><span class="t">${sw(e)}${esc(e.title || '(no title)')}</span></li>`).join('');
+  const rows = ev.map(e => `<li data-ev="${evKey(e)}"><span class="k">${e.allDay ? 'All day' : hhmm(e.s)}</span><span class="t">${sw(e)}${esc(e.title || '(no title)')}</span></li>`).join('');
   return `<section class="day${d === dn ? ' cur' : ''}${d === todayDn() ? ' td' : ''}${t.wd >= 5 ? ' we' : ''}" data-day="${d}">
     <div class="dh">${link(d, `${WD[t.wd]} ${t.d}`)}${d === todayDn() ? '<span class="tag">Today</span>' : ''}${hol ? `<span class="hol">${esc(hol[0])}</span>` : ''}</div>
     ${rows ? `<ul>${rows}</ul>` : '<p class="none">No events</p>'}</section>`;
@@ -766,7 +840,6 @@ function glide() {
 }
 function paintPanel() {
   const p = $('panel');
-  if (p.classList.contains('hidden')) { pBase = null; return; }
   const dn = selDn, a = dn - PANEL_BEFORE, b = dn + PANEL_AFTER + 1;
   const s = sunOn(dn), mo = moonOn(dn), w = weekNo(dn), se = seasonAt(turnOf(dn) + .5 / 365);
   const off = utcOffsetH(dn), off0 = utcOffsetH(dn - 1);
@@ -790,7 +863,7 @@ function paintPanel() {
   const multi = spans.filter(x => x.d1 >= a && x.d0 < b && !set.hiddenCals.includes(x.ev.cal)).sort((x, y) => x.d0 - y.d0 || y.d1 - x.d1);
   const multiSet = new Set(spans.map(x => x.ev));
   const range = x => x.d0 === x.d1 ? fmt(x.d0, short) : ymd(x.d0).m === ymd(x.d1).m ? `${ymd(x.d0).d}–${fmt(x.d1, short)}` : `${fmt(x.d0, short)} – ${fmt(x.d1, short)}`;
-  const on = multi.length ? `<h3>Ongoing</h3><ul class="multi">${multi.map(x => `<li class="${x.d0 <= dn && dn <= x.d1 ? 'on' : ''}"><span class="t">${sw(x.ev)}${esc(x.ev.title || '(no title)')}</span><span class="k">${range(x)}</span></li>`).join('')}</ul>` : '';
+  const on = multi.length ? `<h3>Ongoing</h3><ul class="multi">${multi.map(x => `<li data-ev="${evKey(x.ev)}" class="${x.d0 <= dn && dn <= x.d1 ? 'on' : ''}"><span class="t">${sw(x.ev)}${esc(x.ev.title || '(no title)')}</span><span class="k">${range(x)}</span></li>`).join('')}</ul>` : '';
   if (on !== pOn) { pOn = on; p.querySelector('.pm').innerHTML = on; }
   // the day list
   const L = p.querySelector('.dlist'), inner = L.querySelector('.dl-in'), sk = JSON.stringify(set) + todayDn();
@@ -809,7 +882,10 @@ function paintPanel() {
   inner.querySelectorAll('.day.cur').forEach(el => el.classList.remove('cur'));
   const c = inner.querySelector(`[data-day="${dn}"]`);
   c.classList.add('cur');
-  pTarget = Math.max(0, c.offsetTop - (L.clientHeight - c.offsetHeight) / 2);
+  // centre the day in the part of the list you can see (above the wheel's top in the cap shape)
+  let vis = L.clientHeight;
+  if (panelCap) vis = Math.min(vis, panelCap.cy - panelCap.r - L.getBoundingClientRect().top - 6);
+  pTarget = Math.max(0, c.offsetTop - (Math.max(60, vis) - c.offsetHeight) / 2);
   if (fresh) { pPos = pTarget; inner.style.transform = `translate3d(0,${-pPos}px,0)`; }
   prevPanelDn = dn;
   if (!pAnim) pAnim = requestAnimationFrame(glide);
@@ -823,6 +899,9 @@ function panelFade() {
   if (panelArc) {
     const b = L.getBoundingClientRect(), { cx, cy, r } = panelArc;
     m = `linear-gradient(#0000, #000 16px), radial-gradient(circle ${r.toFixed(1)}px at ${(cx - b.left).toFixed(1)}px ${(cy - b.top).toFixed(1)}px, #000 ${(r - 34).toFixed(1)}px, #0000 ${(r - 4).toFixed(1)}px)`;
+  } else if (panelCap) {
+    const b = L.getBoundingClientRect(), { cx, cy, r } = panelCap;
+    m = `linear-gradient(#0000, #000 16px), radial-gradient(circle ${(r + 40).toFixed(1)}px at ${(cx - b.left).toFixed(1)}px ${(cy - b.top).toFixed(1)}px, #0000 ${r.toFixed(1)}px, #000 ${(r + 34).toFixed(1)}px)`;
   }
   if (L.dataset.mask === m) return;
   L.dataset.mask = m;
