@@ -213,10 +213,8 @@ function kOf(lv) {
   const a = SPAN_DAYS[lv] / 365.25 * 360;
   return Math.min(view.W * .96 / (2 * R.rim * Math.sin(rad(a / 2))), 9);
 }
-function snapTurn(lv, dn) {
-  if (lv === 'year') return ymd(dn).y - 2000;
-  const [a, b] = unitOf(lv, dn); return (a + b) / 2;
-}
+// the cursor always rests on the middle of the selected day, at every zoom level
+const snapTurn = (lv, dn) => (turnOf(dn) + turnOf(dn + 1)) / 2;
 const thOf = T => -angT(T);
 function toWheel(x, y) {
   const [cx, cy] = centre(), vx = (x - cx) / st.k, vy = (y - cy) / st.k;
@@ -367,7 +365,7 @@ function goTo(lv, dn, ms) {
   if (Math.abs(th - st.th) > 400) { st.th = th + Math.sign(st.th - th) * 90; built = null; }
   animateTo(kOf(lv), th, ms);
 }
-const step = n => goTo(level, addUnits(selDn, level, n), 300);
+const step = n => goTo(level, selDn + n, 220);
 function zoomStep(n) { const i = Math.max(0, Math.min(4, LEVELS.indexOf(level) + n)); goTo(LEVELS[i], level === 'year' ? (ymd(selDn).y === ymd(curDn()).y ? selDn : curDn()) : selDn); }
 function nearestLevel() {
   let best = level, bd = 1e9;
@@ -412,12 +410,11 @@ function onUp(e) {
   const h = G.hist, n = h.length;
   let v = 0;
   if (n > 1 && performance.now() - h[n - 1][0] < 90) v = (h[n - 1][1] - h[0][1]) / Math.max(16, h[n - 1][0] - h[0][0]);
+  // time always moves in whole days: land on the nearest day, a short flick moves one day
   const thEnd = st.th + v * 220, Tend = -thEnd / (set.dir * 360);
-  let dn = level === 'year' ? dnOf(2000 + Math.round(Tend), ymd(selDn).m, Math.min(ymd(selDn).d, 28)) : dnFromTurn(Tend + 1e-9);
-  const dir = Math.sign(Tend - G.T0);
-  if (unitOf(level, dn)[0] === unitOf(level, selDn)[0] && Math.abs(dx) > 30) dn = addUnits(selDn, level, dir);
-  else if (level !== 'year' && level !== 'day') dn = clampInto(dn);
-  goTo(level, dn, 340);
+  let dn = dnFromTurn(Tend + 1e-9);
+  if (dn === selDn && Math.abs(dx) > 30) dn = selDn + Math.sign(Tend - G.T0);
+  goTo(level, dn, 300);
 }
 // keep the weekday / day-of-month of the selected date when landing in a new unit
 function clampInto(dn) {
@@ -450,14 +447,21 @@ S.addEventListener('wheel', e => {
   const horiz = Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey;
   const d = horiz ? (e.deltaX || e.deltaY) : e.deltaY;
   if (!wMode) wMode = horiz ? 'time' : 'zoom';
-  if (wMode === 'time') { st.th -= d / (st.k * 950) * 180 / Math.PI * .6; }
+  if (wMode === 'time') {
+    // trackpad / mouse: every 30 px of sideways scroll is one day
+    wAcc += d;
+    const n = Math.trunc(wAcc / 30);
+    if (n) { wAcc -= n * 30; selDn += n; goTo(level, selDn, 160); }
+    clearTimeout(wTimer); wTimer = setTimeout(() => { wMode = null; wAcc = 0; }, 200);
+    return;
+  }
   else { wAcc += d; st.k = Math.max(kOf('year') * .8, Math.min(kOf('day') * 1.25, st.k * Math.exp(-d * .004))); }
   draw();
   clearTimeout(wTimer);
   wTimer = setTimeout(() => {
     const m = wMode; wMode = null;
     if (m === 'zoom') { let lv = nearestLevel(); if (lv === level && Math.abs(wAcc) > 40) lv = LEVELS[Math.max(0, Math.min(4, LEVELS.indexOf(lv) + (wAcc > 0 ? 1 : -1)))]; wAcc = 0; goTo(lv, selDn); }
-    else { const dn = level === 'year' ? dnOf(2000 + Math.round(curT()), ymd(selDn).m, Math.min(ymd(selDn).d, 28)) : dnFromTurn(curT() + 1e-9); goTo(level, unitOf(level, dn)[0] === unitOf(level, selDn)[0] ? selDn : (level === 'day' || level === 'year' ? dn : clampInto(dn))); }
+
   }, 180);
 }, { passive: false });
 $('panel').addEventListener('wheel', e => S.dispatchEvent(new WheelEvent('wheel', e)), { passive: true });
