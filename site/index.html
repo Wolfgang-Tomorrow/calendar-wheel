@@ -67,6 +67,7 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #stage .hy{font-size:46px;fill:var(--soft);letter-spacing:.06em}
 #stage .hl{font-size:36px;fill:var(--accent);font-weight:500}
 #selday{fill:none;stroke:var(--accent);stroke-width:2}
+#lens{display:none;pointer-events:none}#lens.on{display:inline}#lens circle{fill:var(--panel);stroke:var(--accent);stroke-width:1.5;filter:drop-shadow(0 1px 3px rgba(0,0,0,.25))}#lens text{text-anchor:middle;dominant-baseline:central;fill:var(--ink)}#lens .ln{font-size:17px;font-weight:600}#lens .lw{font-size:8.5px;fill:var(--soft);letter-spacing:.04em}
 #cursor{fill:none;stroke:var(--accent);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 #top{position:absolute;top:calc(env(safe-area-inset-top) + 18px);left:70px;right:70px;text-align:center;font-weight:500;font-size:17px;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #top.show{opacity:1}
@@ -209,6 +210,7 @@ body.wide #hint{padding:8px 12px;border-radius:12px;background:var(--panel);bord
     </g>
   </g>
   <path id="cursor" d=""/>
+  <g id="lens" aria-hidden="true"><circle r="21"/><text class="lw" y="-9"></text><text class="ln" y="5"></text></g>
 </svg>
 <div id="top" aria-live="polite"></div>
 <button id="gear" class="round" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/><circle cx="12" cy="12" r="6.6"/></svg></button>
@@ -934,6 +936,15 @@ function render() {
   const pxDay = st.k * 2 * Math.PI * 877 / 365.25;
   const key = (pxDay > 10 ? 'zd ' : '') + (pxDay > 22 ? 'zw ' : '') + (st.k * 100 > 28 ? 'zk ' : '') + (st.k > .42 ? 'zm' : '');
   if (key !== lodKey) { S.setAttribute('class', key); lodKey = key; }
+  // When the day numbers are too small to read, a lens over the selected day shows its number.
+  const lens = $('lens'), lensOn = pxDay <= 10;
+  lens.classList.toggle('on', lensOn);
+  if (lensOn) {
+    const t = rad(angT(turnOf(selDn) + .5 / 365.25) + st.th), rr = 876 * st.k;
+    lens.setAttribute('transform', `translate(${f1(cx - rr * Math.sin(t))} ${f1(cy + rr * Math.cos(t))})`);
+    const d = ymd(selDn), txt = String(d.d);
+    if (lens.dataset.k !== txt + d.wd) { lens.dataset.k = txt + d.wd; lens.querySelector('.ln').textContent = txt; lens.querySelector('.lw').textContent = WD[d.wd].slice(0, 3).toUpperCase(); }
+  }
   // Season names stay in the middle of their slice while the whole slice is on screen. When part of
   // it is off screen they slide to stay in the part you can see, and once the slice leaves the screen
   // the name rides out with it at its edge (never blinking back to the middle).

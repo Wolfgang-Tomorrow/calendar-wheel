@@ -447,6 +447,15 @@ function render() {
   const pxDay = st.k * 2 * Math.PI * 877 / 365.25;
   const key = (pxDay > 10 ? 'zd ' : '') + (pxDay > 22 ? 'zw ' : '') + (st.k * 100 > 28 ? 'zk ' : '') + (st.k > .42 ? 'zm' : '');
   if (key !== lodKey) { S.setAttribute('class', key); lodKey = key; }
+  // When the day numbers are too small to read, a lens over the selected day shows its number.
+  const lens = $('lens'), lensOn = pxDay <= 10;
+  lens.classList.toggle('on', lensOn);
+  if (lensOn) {
+    const t = rad(angT(turnOf(selDn) + .5 / 365.25) + st.th), rr = 876 * st.k;
+    lens.setAttribute('transform', `translate(${f1(cx - rr * Math.sin(t))} ${f1(cy + rr * Math.cos(t))})`);
+    const d = ymd(selDn), txt = String(d.d);
+    if (lens.dataset.k !== txt + d.wd) { lens.dataset.k = txt + d.wd; lens.querySelector('.ln').textContent = txt; lens.querySelector('.lw').textContent = WD[d.wd].slice(0, 3).toUpperCase(); }
+  }
   // Season names stay in the middle of their slice while the whole slice is on screen. When part of
   // it is off screen they slide to stay in the part you can see, and once the slice leaves the screen
   // the name rides out with it at its edge (never blinking back to the middle).

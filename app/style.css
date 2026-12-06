@@ -50,6 +50,7 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #stage .hy{font-size:46px;fill:var(--soft);letter-spacing:.06em}
 #stage .hl{font-size:36px;fill:var(--accent);font-weight:500}
 #selday{fill:none;stroke:var(--accent);stroke-width:2}
+#lens{display:none;pointer-events:none}#lens.on{display:inline}#lens circle{fill:var(--panel);stroke:var(--accent);stroke-width:1.5;filter:drop-shadow(0 1px 3px rgba(0,0,0,.25))}#lens text{text-anchor:middle;dominant-baseline:central;fill:var(--ink)}#lens .ln{font-size:17px;font-weight:600}#lens .lw{font-size:8.5px;fill:var(--soft);letter-spacing:.04em}
 #cursor{fill:none;stroke:var(--accent);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 #top{position:absolute;top:calc(env(safe-area-inset-top) + 18px);left:70px;right:70px;text-align:center;font-weight:500;font-size:17px;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #top.show{opacity:1}
