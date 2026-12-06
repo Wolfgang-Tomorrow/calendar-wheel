@@ -41,11 +41,10 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #stage .dnum.today{font-weight:700;text-decoration:underline}
 #stage .dwd{font-size:9px;fill:var(--faint)}
 #stage .wlab{font-size:20px}
-#stage .mmark{font-size:11px;fill:var(--soft)}#stage .ymark{fill:var(--accent);font-weight:600}
 #stage .mlab{font-size:34px;font-weight:300;letter-spacing:.02em}
 #stage .slab{font-size:44px;font-weight:300;font-style:italic}
-.dnum,.dwd,.wlab,.mmark{display:none}
-#stage.zd .dnum,#stage.zw .dwd,#stage.zk .wlab,#stage.zm .mmark{display:inline}
+.dnum,.dwd,.wlab{display:none}
+#stage.zd .dnum,#stage.zw .dwd,#stage.zk .wlab{display:inline}
 #stage .hw{font-size:44px;fill:var(--soft)}
 #stage .hd{font-size:150px;font-weight:300}
 #stage .hm{font-size:56px;font-weight:400}
