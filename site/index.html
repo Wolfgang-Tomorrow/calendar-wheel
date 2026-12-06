@@ -1085,7 +1085,7 @@ function paintAccount() {
   if (!CFG.api) { el.innerHTML = '<p class="status">Calendars work on the hosted site, after you sign in.</p>'; return; }
   if (!account) {
     el.innerHTML = `<p class="status">The wheel is public. Sign in to add your own calendars; only you can see them.</p>${meError ? `<p class="status err">Server: ${esc(meError)}</p>` : ''}<a class="wide btn" href="${CFG.api}/login">Sign in</a>
-      <p class="status"><a href="/cdn-cgi/access/logout">Sign out of Cloudflare Access</a> (if a sign-in is still active)</p>`;
+      <p class="status"><a href="${CFG.api}/logout">Sign out</a> (if a sign-in is still active)</p>`;
     return;
   }
   const list = account.connections.map(c => `<div class="row"><span>${esc(c.label)} <small>${c.type === 'caldav' ? 'iCloud' : 'iCal link'} · ${esc(c.detail)}</small></span><button class="mini" data-del="${esc(c.id)}">Remove</button></div>`).join('');
@@ -1100,7 +1100,7 @@ function paintAccount() {
       <div id="f-ics" hidden><label class="row"><span>Link</span><input id="curl" type="url" placeholder="webcal://…"></label></div>
       <p class="status err" id="cerr"></p><button class="wide" id="cadd">Connect</button></details>
     <p class="status" id="evstatus">${esc(evStatus)}</p><button class="wide" id="syncnow">Refresh now</button>
-    <a class="wide btn" href="/cdn-cgi/access/logout">Sign out</a>`;
+    <a class="wide btn" href="${CFG.api}/logout">Sign out</a>`;
   $('syncnow').onclick = () => syncEvents(true);
   $('ctype').onchange = () => { $('f-caldav').hidden = $('ctype').value !== 'caldav'; $('f-ics').hidden = $('ctype').value !== 'ics'; };
   $('cadd').onclick = async () => {
