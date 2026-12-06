@@ -56,11 +56,19 @@ Every push to `main` redeploys.
   never sent back to the browser.
 - Whoever holds `ENCRYPTION_KEY` and the KV data (the site owner) could in principle decrypt them, so
   tell people to use app-specific passwords, which they can revoke at any time.
-- iCloud can't push changes to a web page. The page loads events when it opens, every hour (or 15
-  minutes, or only by hand, in settings) and on **Refresh now**. The server caches each person's
-  events for 10 minutes; Refresh now skips the cache.
+- **Events live on the device.** The page keeps every event in the browser's storage (IndexedDB),
+  shows them the moment it opens, and works out repeating events itself, so turning to another year
+  needs no network.
+- **Sync sends only changes.** The phone tells the server what it already has (per calendar: iCloud's
+  change tag and sync token; per iCal link: its ETag and a hash). For iCloud an unchanged calendar
+  costs one request; changed ones return only new, edited and deleted events (CalDAV
+  sync-collection). An iCal link is downloaded again only when it has changed.
+- iCloud can't push changes to a web page, so the page syncs when it opens, every 15 minutes (or
+  hourly, or only by hand, in settings) and on **Refresh now**. Nothing about events is stored on
+  the server.
 
 ## API (functions/)
-`GET /api/me` · `POST /api/connections` · `DELETE /api/connections/:id` ·
-`GET /api/events?start=YYYY-MM-DD&end=YYYY-MM-DD[&force=1]` · `GET /api/login` · `GET /api/logout`.
-`functions/_lib/ics.js` reads iCalendar data and expands repeating events (RRULE, EXDATE, moved instances).
+`GET /api/me` · `POST /api/connections` · `DELETE /api/connections/:id` · `POST /api/sync` ·
+`GET /api/login` · `GET /api/logout`.
+`functions/_lib/ics.js` reads iCalendar data and expands repeating events (RRULE, EXDATE, moved instances);
+the build also puts it in the page, which does the expanding on the device.

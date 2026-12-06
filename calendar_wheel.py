@@ -399,7 +399,8 @@ def build_app(api: str | None) -> str:
     """
     app = HERE / "app"
     page = (app / "index.html").read_text()
-    js = (app / "astro.js").read_text() + "\n" + (app / "app.js").read_text()
+    ics = (HERE / "functions" / "_lib" / "ics.js").read_text().replace("export function", "function")
+    js = (app / "astro.js").read_text() + "\n" + ics + "\n" + (app / "app.js").read_text()
     return (page.replace("/*__CSS__*/", (app / "style.css").read_text())
                 .replace("/*__CFG__*/", "window.WHEEL_CFG=" + json.dumps({"api": api}) + ";")
                 .replace("/*__JS__*/", js))

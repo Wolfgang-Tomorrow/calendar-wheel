@@ -19,7 +19,7 @@ const PLACES = {
 const CFG = window.WHEEL_CFG || { api: null };
 
 // ---------------------------------------------------------------- settings
-const DEFAULTS = { weekStart: 'mon', dir: -1, place: 'lisbon', holidays: 'pt', seasons: 'astro', moon: true, weekend: true, theme: 'auto', refresh: 60, hiddenCals: [] };
+const DEFAULTS = { weekStart: 'mon', dir: -1, place: 'lisbon', holidays: 'pt', seasons: 'astro', moon: true, weekend: true, theme: 'auto', refresh: 15, hiddenCals: [] };
 let set = { ...DEFAULTS };
 try { Object.assign(set, JSON.parse(localStorage.getItem('wheel.settings') || '{}')); } catch (e) { /* storage unavailable */ }
 const saveSettings = () => { try { localStorage.setItem('wheel.settings', JSON.stringify(set)); } catch (e) { /* ignore */ } };
@@ -172,33 +172,78 @@ async function loadAccount() {
     account = j && j.signedIn ? j : null;
   } catch (e) { account = null; }   // not signed in: Access redirects, which fetch can't follow
   if (!account) { events = {}; calendars = []; built = null; draw(); }
+  else await loadStore();      // show what the phone already has, before any network sync
   paintAccount();
 }
-async function syncEvents(force) {
-  if (!CFG.api || !account) return;
-  if (!account.connections.length) { evStatus = 'No calendars connected yet'; paintStatus(); return; }
-  const c = ymd(curDn()), from = dnOf(c.y - 1, 0, 1), to = dnOf(c.y + 2, 0, 1);
-  if (!force && Date.now() - lastSync < set.refresh * 6e4 * .9) return;
-  evStatus = 'Syncing…'; paintStatus();
-  try {
-    const iso = dn => new Date(dn * DAY).toISOString().slice(0, 10);
-    const r = await fetch(`${CFG.api}/events?start=${iso(from)}&end=${iso(to)}${force ? "&force=1" : ""}`, { credentials: 'include' });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const j = await r.json();
-    calendars = j.calendars || []; evErrors = j.errors || [];
-    const map = {};
-    for (const e of j.events || []) {
+// ---- events live on the device (IndexedDB); a sync fetches only what changed
+let store = { state: {}, conns: {} }, expandedFor = null, syncing = false;
+const idb = (() => {
+  let db = null;
+  const open = () => db || (db = new Promise((res, rej) => { const r = indexedDB.open('calendar-wheel', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  const tx = (mode, fn) => open().then(d => new Promise((res, rej) => { const t = d.transaction('kv', mode), q = fn(t.objectStore('kv')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }));
+  return { get: k => tx('readonly', s => s.get(k)).catch(() => null), set: (k, v) => tx('readwrite', s => s.put(v, k)).catch(() => null) };
+})();
+const storeKey = () => 'events:' + account.email;
+async function loadStore() {
+  store = (await idb.get(storeKey())) || { state: {}, conns: {} };
+  expandedFor = null; expandEvents();
+}
+// turn the stored items into day-by-day events for a few years around the cursor
+function expandEvents() {
+  const y = ymd(curDn()).y;
+  if (expandedFor === y) return;
+  expandedFor = y;
+  const from = Date.UTC(y - 2, 0, 1), to = Date.UTC(y + 3, 0, 1), map = {};
+  calendars = [];
+  let n = 0;
+  for (const [cid, c] of Object.entries(store.conns)) for (const cal of c.calendars || []) {
+    const id = cid + ':' + cal.id;
+    calendars.push({ ...cal, id });
+    const vevents = Object.values((c.items || {})[cal.id] || {}).flat();
+    for (const e of expand(vevents, from, to)) {
       const s = Date.parse(e.start), en = Date.parse(e.end);
-      const sp = e.allDay ? null : localParts(s);
-      const d0 = e.allDay ? Math.round(Date.parse(e.start.slice(0, 10)) / DAY) : dnOf(sp.year, sp.month - 1, sp.day);
-      const d1 = e.allDay ? Math.round(Date.parse(e.end.slice(0, 10)) / DAY) - 1 : (() => { const p = localParts(en - 1); return dnOf(p.year, p.month - 1, p.day); })();
-      for (let dn = d0; dn <= Math.max(d0, d1) && dn - d0 < 60; dn++) (map[dn] = map[dn] || []).push({ ...e, s, en });
+      const d0 = e.allDay ? Math.round(s / DAY) : (p => dnOf(p.year, p.month - 1, p.day))(localParts(s));
+      const d1 = e.allDay ? Math.round(en / DAY) - 1 : (p => dnOf(p.year, p.month - 1, p.day))(localParts(Math.max(s, en - 1)));
+      for (let dn = d0; dn <= Math.max(d0, d1) && dn - d0 < 60; dn++) (map[dn] = map[dn] || []).push({ ...e, s, en, cal: id, color: cal.color });
+      n++;
     }
-    events = map; lastSync = Date.now();
-    evStatus = `Synced ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${(j.events || []).length} events` + evErrors.map(x => ` · ${x.label}: ${x.error}`).join('');
-    built = null; draw(); paintPanel();
+  }
+  events = map; built = null; draw(); paintPanel();
+  return n;
+}
+async function syncEvents(force) {
+  if (!CFG.api || !account || syncing) return;
+  if (!account.connections.length) { evStatus = 'No calendars connected yet'; paintStatus(); return; }
+  if (!force && Date.now() - lastSync < set.refresh * 6e4 * .9) return;
+  syncing = true; evStatus = 'Checking for changes…'; paintStatus();
+  try {
+    const r = await api('/sync', { method: 'POST', body: JSON.stringify({ state: store.state }) });
+    if (r.status === 401) { account = null; paintAccount(); throw new Error('signed out'); }
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const res = (await r.json()).connections || {};
+    let changed = 0;
+    const errs = [];
+    for (const id of Object.keys(store.conns)) if (!res[id]) { delete store.conns[id]; delete store.state[id]; changed++; }
+    for (const [id, c] of Object.entries(res)) {
+      if (c.error) { errs.push(c.error); continue; }
+      const cur = store.conns[id] || (store.conns[id] = { calendars: [], items: {} });
+      cur.calendars = c.calendars;
+      for (const k of Object.keys(cur.items)) if (!c.calendars.some(x => x.id === k)) delete cur.items[k];
+      for (const [calId, ch] of Object.entries(c.changes || {})) {
+        const items = ch.full ? {} : (cur.items[calId] || {});
+        for (const k of ch.deleted || []) delete items[k];
+        for (const [k, text] of Object.entries(ch.items || {})) items[k] = parseCalendar(text);
+        cur.items[calId] = items;
+        changed += (ch.deleted || []).length + Object.keys(ch.items || {}).length + (ch.full ? 1 : 0);
+      }
+      store.state[id] = c.state;
+    }
+    if (changed) { await idb.set(storeKey(), store); expandedFor = null; expandEvents(); }
+    lastSync = Date.now();
+    const total = Object.values(events).reduce((a, l) => a + l.length, 0);
+    evStatus = `Up to date ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${changed ? changed + ' changes' : 'no changes'}` + errs.map(e => ' · ' + e).join('');
   } catch (err) { evStatus = 'Sync failed: ' + err.message; }
-  paintStatus();
+  syncing = false; paintStatus();
 }
 const eventsOn = dn => (events[dn] || []).filter(e => !set.hiddenCals.includes(e.cal));
 let syncTimer = null;
@@ -253,6 +298,7 @@ function label(text, r, a, cls) {
 
 // draws twelve months centred on the cursor's month
 function build() {
+  if (account && expandedFor !== null && expandedFor !== ymd(curDn()).y) expandEvents();
   const c = ymd(curDn()), cm = c.y * 12 + c.m;
   const curSeasonT = seasonAt(turnOf(selDn) + .5 / 365).s.T;
   const key = cm + '|' + curSeasonT + JSON.stringify(set);
