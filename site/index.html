@@ -56,12 +56,12 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #stage .dnum{font-size:13px;font-weight:500}#stage .dnum.we{fill:var(--soft)}#stage .dnum.hol{fill:var(--accent)}
 #stage .dnum.today{font-weight:700;text-decoration:underline}
 #stage .dwd{font-size:9px;fill:var(--faint)}
-#stage .evlab{font-size:15px;font-weight:500;fill:#fff}
-#stage .evspan{fill:none;stroke-width:22;stroke-linecap:round;opacity:.9;vector-effect:none}
+#stage .evlab{font-size:13px;font-weight:500;fill:#fff}#stage .evlab .fade{fill-opacity:.45}
+#stage .evspan{fill:none;stroke-width:18;stroke-linecap:round;opacity:.9;vector-effect:none}
 #stage .mlab{font-size:34px;font-weight:300;letter-spacing:.02em}
 #stage .slab{font-size:44px;font-weight:300;font-style:italic}
 .dnum,.dwd,.evlab{display:none}
-#stage.zd .dnum,#stage.zw .dwd,#stage.zk .evlab{display:inline}
+#stage.zd .dnum,#stage.zw .dwd,#stage.zd .evlab{display:inline}
 #stage .hw{font-size:44px;fill:var(--soft)}
 #stage .hd{font-size:150px;font-weight:300}
 #stage .hm{font-size:56px;font-weight:400}
@@ -81,7 +81,8 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #panel{position:absolute;z-index:5;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 8px);max-height:min(52%,460px);overflow:hidden;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 16px;box-shadow:0 8px 30px rgba(0,0,0,.12);touch-action:none;transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .2s;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 #panel.arc{border-radius:18px 18px 0 0;box-shadow:none}
 #panel.hidden{transform:translateY(-12px);opacity:0;pointer-events:none}
-#panel h2{margin:0;font-size:22px;font-weight:500;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+#panel h2{margin:0;font-size:22px;font-weight:500;line-height:1.2;white-space:nowrap;overflow:hidden;flex:none;display:grid;grid-template-columns:4.75em 1.35em 1fr auto;column-gap:.3em;align-items:baseline;font-variant-numeric:tabular-nums}
+#panel h2 .n{text-align:right}#panel h2 .y{text-align:right;color:var(--soft);font-weight:400}
 #panel .sub{margin:3px 0 10px;color:var(--soft);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
 #panel .pm{flex:none}
 #panel .dl-in{position:relative;will-change:transform}
@@ -468,8 +469,11 @@ function expand(vevents, fromMs, toMs) {
 const $ = id => document.getElementById(id);
 const SVGNS = 'http://www.w3.org/2000/svg';
 const R = { rim: 1000, dayIn: 940, evIn: 840, monthIn: 747, seasonIn: 567 };
-const LEVELS = ['day', 'week', 'month', 'season', 'year'];
-const SPAN_DAYS = { day: 5, week: 8.6, month: 33, season: 96 };
+// Zoom levels, closest first; each shows roughly twice the days of the one before.
+// The phone leaves out the closest one (too close on a small screen).
+const ALL_LEVELS = ['day', 'week', 'fortnight', 'month', 'twomonths', 'season', 'year'];
+let LEVELS = ALL_LEVELS;
+const SPAN_DAYS = { day: 5, week: 8.6, fortnight: 16, month: 33, twomonths: 60, season: 96 };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WD = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const PLACES = {
@@ -761,6 +765,8 @@ const centre = () => [view.ax, view.ay - st.k * R.rim];
 // space beside it; zoom levels are fitted to a width no wider than the screen is tall.
 const isWide = () => innerWidth >= 900 && innerHeight >= 560;
 function measure() {
+  LEVELS = isWide() ? ALL_LEVELS : ALL_LEVELS.slice(1);
+  if (typeof level !== 'undefined' && !LEVELS.includes(level)) level = LEVELS[0];
   const sb = $('safe').getBoundingClientRect().height, wide = isWide();
   const dock = wide && !$('panel').classList.contains('hidden') ? Math.min(420, innerWidth * .32) + 24 : 0;
   const W = innerWidth - dock;
@@ -814,12 +820,17 @@ function build() {
   for (const x of vis) {
     let i = laneEnd.findIndex(e => e < x.d0); if (i < 0) { if (laneEnd.length >= 3) continue; i = laneEnd.length; }
     laneEnd[i] = x.d1;
-    const r = 918 - i * 30, pad = 14 / r * 180 / Math.PI;
+    const r = 920 - i * 24, pad = 11 / r * 180 / Math.PI;
     let a0 = A(x.d0), a1 = A(x.d1 + 1); if (a1 < a0) [a0, a1] = [a1, a0];
     if (a1 - a0 > 2 * pad) { a0 += pad; a1 -= pad; } else a0 = a1 = (a0 + a1) / 2;
     arcs.push(`<path class="evspan" d="M${pt(r, a0)}A${r},${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${pt(r, a1)}" style="stroke:${esc(x.ev.color || 'var(--accent)')}"/>`);
-    const fit = Math.floor((r * rad(a1 - a0) + 16) / 8.5);
-    if (fit >= 2) { const t = x.ev.title || ''; dlab.push(label(t.length > fit ? t.slice(0, fit - 1) + '…' : t, r, (a0 + a1) / 2, 'evlab')); }
+    // the title in the day-number type; if it doesn't fit it is cut, the last letter faded, no "…"
+    const fit = Math.floor((r * rad(a1 - a0) + 12) / 7.4), t = x.ev.title || '';
+    if (fit >= 2) {
+      const txt = t.length > fit ? esc(t.slice(0, fit - 1)) + `<tspan class="fade">${esc(t[fit - 1])}</tspan>` : esc(t);
+      const am = (a0 + a1) / 2, [lx, ly] = dir(am).map(v => f1(v * r));
+      dlab.push(`<text class="evlab" x="${lx}" y="${ly}" data-r="${f1(am)}" transform="rotate(${f1(am)} ${lx} ${ly})">${txt}</text>`);
+    }
   }
   for (let dn = from; dn < to; dn++) {
     const t = ymd(dn), a0 = A(dn), a1 = A(dn + 1), am = (a0 + a1) / 2;
@@ -895,7 +906,7 @@ function render() {
 // Phone: the open panel runs from the very top of the screen (over the gear and the date readout)
 // down to just above the season ring, its bottom edge curving with the ring. When the ring is too
 // small to hold it (season and year zoom), it falls back to a plain card.
-let panelShape = '';
+let panelShape = '', panelArc = null;
 function shapePanel(cx, cy) {
   const p = $('panel');
   if (isWide() || p.classList.contains('hidden')) { if (panelShape) { p.removeAttribute('style'); p.classList.remove('arc'); panelShape = ''; } return; }
@@ -903,19 +914,21 @@ function shapePanel(cx, cy) {
   const sag = r > w / 2 ? r - Math.sqrt(r * r - (w / 2) ** 2) : Infinity;   // how far the curve rises at the edges
   const bottom = cy + r, h = bottom - top;
   let key;
+  panelArc = null;
   if (sag < 120 && h > 260 && h < view.H - 90) {
+    panelArc = { cx, cy, r };
     key = `arc ${Math.round(h)} ${Math.round(r)} ${Math.round(cx)} ${Math.round(cy)}`;
     if (key !== panelShape) {
       p.classList.add('arc');
       p.style.height = h + 'px'; p.style.maxHeight = 'none';
       p.style.clipPath = `circle(${r.toFixed(1)}px at ${(cx - left).toFixed(1)}px ${(cy - top).toFixed(1)}px)`;
-      p.style.paddingBottom = (sag + 14).toFixed(0) + 'px';
+      p.style.paddingBottom = '0px';
     }
   } else {
     key = 'card';
     if (key !== panelShape) { p.classList.remove('arc'); p.style.height = ''; p.style.maxHeight = ''; p.style.clipPath = ''; p.style.paddingBottom = ''; }
   }
-  if (key !== panelShape) { panelShape = key; if (pBase !== null) paintPanel(); }
+  if (key !== panelShape) { panelShape = key; if (pBase !== null) paintPanel(); else panelFade(); }
 }
 const draw = () => { if (!queued) { queued = true; requestAnimationFrame(render); } };
 
@@ -924,8 +937,8 @@ const fmt = (dn, o) => new Date(dn * DAY).toLocaleDateString('en-GB', { timeZone
 function unitName(lv, dn) {
   const t = ymd(dn);
   if (lv === 'day') return fmt(dn, { weekday: 'long' });
-  if (lv === 'week') { const w = weekNo(dn); return `Week ${w.n}`; }
-  if (lv === 'month') return `${MONTHS[t.m]}`;
+  if (lv === 'week' || lv === 'fortnight') { const w = weekNo(dn); return `Week ${w.n}`; }
+  if (lv === 'month' || lv === 'twomonths') return `${MONTHS[t.m]}`;
   if (lv === 'season') return seasonAt(turnOf(dn) + .5 / 365).s.name;
   return String(t.y);
 }
@@ -964,7 +977,7 @@ function goTo(lv, dn, ms) {
   animateTo(kOf(lv), th, ms);
 }
 const step = n => goTo(level, selDn + n, 220);
-function zoomStep(n) { const i = Math.max(0, Math.min(4, LEVELS.indexOf(level) + n)); if (LEVELS[i] !== level) goTo(LEVELS[i], selDn, 1); }
+function zoomStep(n) { const i = Math.max(0, Math.min(LEVELS.length - 1, LEVELS.indexOf(level) + n)); if (LEVELS[i] !== level) goTo(LEVELS[i], selDn, 1); }
 
 // ---------------------------------------------------------------- gestures
 // Phone and Mac alike: one finger or the mouse drags the wheel round (any direction, following the
@@ -991,7 +1004,7 @@ function onDown(e) {
   if (!touch) e.currentTarget.setPointerCapture(e.pointerId);
   g = { id: e.pointerId, touch, x0: e.clientX, y0: e.clientY, t0: performance.now(), mode: 'tap', src: e.currentTarget, target: e.target };
 }
-const DAYS_PER_CIRCLE = { day: 14, week: 49, month: 120, season: 240, year: 365.25 };
+const DAYS_PER_CIRCLE = { day: 14, week: 49, fortnight: 80, month: 120, twomonths: 180, season: 240, year: 365.25 };
 function pivot() {
   const [cx, cy] = centre();
   return cy > 0 ? [cx, cy] : [view.W / 2, view.H * .45];
@@ -1005,7 +1018,7 @@ function onMove(e) {
     const n = Math.trunc(Math.log(pinchDist() / g.d0) / PINCH_STEP);   // + = spread = zoom in
     if (n !== g.n) {
       g.n = n;
-      const i = Math.max(0, Math.min(4, g.lv0 - n));
+      const i = Math.max(0, Math.min(LEVELS.length - 1, g.lv0 - n));
       if (LEVELS[i] !== level) goTo(LEVELS[i], selDn, 1);
     }
     return;
@@ -1072,7 +1085,7 @@ document.addEventListener('touchmove', e => { if (!e.target.closest('#settings')
 // taps on the wheel do nothing; in the detail panel a date opens that day
 function tap(x, y, src, target) {
   const t = target.closest('[data-dn]');
-  if (t) goTo(t.dataset.lv || 'day', +t.dataset.dn);
+  if (t) goTo(LEVELS.includes(t.dataset.lv) ? t.dataset.lv : LEVELS[0], +t.dataset.dn);
 }
 
 // trackpad / mouse wheel: sideways scroll turns the wheel (the trackpad's own momentum carries it,
@@ -1161,10 +1174,15 @@ function paintPanel() {
   if (!p.querySelector('.pin')) { p.innerHTML = '<div class="pin"><h2></h2><p class="sub"></p><div class="pm"></div><div class="dlist"><div class="dl-in"></div></div></div>'; pBase = null; }
   // title rows: always one line each
   const h2 = p.querySelector('h2'), sub = p.querySelector('.sub');
-  h2.textContent = fmt(dn, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  // fixed columns, so the parts never move as the date changes; year on the right. The type size is
+  // fitted once per panel width to the longest date, so it doesn't change from day to day either.
+  const hd = t => `<span class="w">${WD[t.wd]}</span><span class="n">${t.d}</span><span class="m">${MONTHS[t.m]}</span><span class="y">${t.y}</span>`;
+  const fitKey = h2.clientWidth + (isWide() ? 'w' : 'n');
+  if (h2.dataset.fit !== fitKey) { h2.innerHTML = hd({ wd: 2, d: 30, m: 8, y: 2026 }); fitLine(h2, isWide() ? 28 : 22, 14); h2.dataset.fit = fitKey; }
+  h2.innerHTML = hd(ymd(dn));
   sub.innerHTML = `${link(dn, 'Week ' + w.n, 'week')} · ${link(dn, se.s.name, 'season')} · ☀ ${hhmm(s.rise)}–${hhmm(s.set)} · ${mo.ev ? `${PHASE[mo.ev.q]} ${hhmm(mo.ev.ms)}` : `Moon ${mo.illum}%`}${off !== off0 ? ` · ${off > off0 ? 'Clocks go forward' : 'Clocks go back'}` : ''}`;
   const wide = isWide();
-  fitLine(h2, wide ? 28 : 22, 15); fitLine(sub, 15, 11);
+  fitLine(sub, 15, 11);
   // multi-day events touching the days around the selected one (only redrawn when the list changes)
   const multi = spans.filter(x => x.d1 >= a && x.d0 < b && !set.hiddenCals.includes(x.ev.cal)).sort((x, y) => x.d0 - y.d0 || y.d1 - x.d1);
   const multiSet = new Set(spans.map(x => x.ev));
@@ -1192,6 +1210,21 @@ function paintPanel() {
   if (fresh) { pPos = pTarget; inner.style.transform = `translate3d(0,${-pPos}px,0)`; }
   prevPanelDn = dn;
   if (!pAnim) pAnim = requestAnimationFrame(glide);
+  panelFade();
+}
+// The list fades out at the very bottom of what you can see: along the curve on the phone.
+function panelFade() {
+  const L = $('panel').querySelector('.dlist');
+  if (!L) return;
+  let m = '';
+  if (panelArc) {
+    const b = L.getBoundingClientRect(), { cx, cy, r } = panelArc;
+    m = `linear-gradient(#0000, #000 16px), radial-gradient(circle ${r.toFixed(1)}px at ${(cx - b.left).toFixed(1)}px ${(cy - b.top).toFixed(1)}px, #000 ${(r - 34).toFixed(1)}px, #0000 ${(r - 4).toFixed(1)}px)`;
+  }
+  if (L.dataset.mask === m) return;
+  L.dataset.mask = m;
+  for (const k of ['maskImage', 'webkitMaskImage']) L.style[k] = m;
+  L.style.maskComposite = m ? 'intersect' : ''; L.style.webkitMaskComposite = m ? 'source-in' : '';
 }
 let prevPanelDn = null;
 
