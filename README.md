@@ -39,10 +39,13 @@ and connect their own calendars, which only they can see. One-time setup in the 
 1. **Storage.** Storage & Databases → KV → Create namespace `calendar-wheel-connections`. Copy its ID
    into `wrangler.jsonc` as `"kv_namespaces": [{ "binding": "CONNECTIONS", "id": "<ID>" }]` (or send
    the ID to Claude). The ID is not a secret.
-2. **Sign-in.** Zero Trust → Settings → Authentication: turn on *One-time PIN*. Zero Trust → Access →
-   Applications → Add an application → Self-hosted:
+2. **Sign-in.** Zero Trust → Integrations → Identity providers → Add new identity provider →
+   *One-time PIN* (new Zero Trust accounts no longer have it by default; the built-in Cloudflare login
+   only admits members of your Cloudflare account, so other people need the email PIN).
+   Then Zero Trust → Access → Applications → Add an application → Self-hosted:
    - Public hostname `calendar-wheel.wolfgang-tomorrow.workers.dev`, **path `api`** (only the API is
      protected; the wheel stays public).
+   - Login methods: tick *One-time PIN* (and Cloudflare if you like).
    - Policy: Action *Allow*, Include *Everyone* (anyone who proves their email). Use *Emails* to invite only certain people.
    - Save, then copy the application's **Application Audience (AUD) tag** and note your team domain
      (Zero Trust → Settings → Custom Pages, `<team>.cloudflareaccess.com`).
