@@ -140,6 +140,10 @@ body.wide #hint{display:block;position:absolute;right:28px;top:30px;max-width:30
 body.wide #panel:not(.hidden)~#hint{display:none}
 @media (hover:hover){.round:hover{border-color:var(--ink)}#panel .lk:hover{text-decoration:underline}.grid button:hover{background:var(--wk)}}
 
+/* readouts float over the drawing on a soft card so they stay legible */
+#top{left:50%;right:auto;transform:translateX(-50%);max-width:calc(100% - 140px);padding:6px 14px;border-radius:16px;background:var(--panel);border:1px solid var(--line);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+body.wide #hint{padding:8px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line)}
+
 </style>
 </head>
 <body>
