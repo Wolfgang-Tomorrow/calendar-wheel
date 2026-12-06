@@ -25,16 +25,42 @@ python3 calendar_wheel.py --variant clock|horizon|side -o x.html # round-1 trial
 one file. `astro.py` / `app/astro.js` compute seasons and moon phases (Meeus) and sunrise/sunset (NOAA).
 
 ## Hosting on Cloudflare Pages
-1. Cloudflare dashboard → Workers & Pages → Create → Pages → Connect to Git → pick this repository.
-2. Build command: `python3 calendar_wheel.py --app --api /api -o site/index.html` · Output directory: `site`.
-3. Settings → Variables and secrets → add **secrets** `ICLOUD_USER` (Apple ID email) and
-   `ICLOUD_APP_PASSWORD` (create an app-specific password at account.apple.com → Sign-In and Security).
-4. Zero Trust → Access → Applications → add a self-hosted app for the site's domain, allowing only your
-   email. `functions/api/events.js` refuses to serve events without Access in front.
+The wheel is public. Calendar data is private: anyone can sign in (Cloudflare Access, email code)
+and connect their own calendars, which only they can see.
+
+1. **Pages project.** Cloudflare dashboard → Workers & Pages → Create → Pages → Connect to Git →
+   this repository. Framework preset: None. Build command:
+   `python3 calendar_wheel.py --app --api /api -o site/index.html`. Build output directory: `site`.
+2. **Storage.** Workers & Pages → KV → create a namespace `calendar-wheel-connections`. In the Pages
+   project → Settings → Bindings → add KV namespace, variable name `CONNECTIONS`.
+3. **Sign-in.** Zero Trust → Settings → Authentication: make sure *One-time PIN* is on (add Google or
+   Apple later if you like). Zero Trust → Access → Applications → Add → Self-hosted:
+   - Domain: your site's hostname, **path `api`** (only the calendar API is protected; the wheel stays public).
+   - Policy: Action *Allow*, Include *Everyone* (anyone who proves their email). Use *Emails* instead to invite only certain people.
+   - After saving, copy the application's **AUD tag**.
+4. **Variables** (Pages project → Settings → Variables and secrets, Production):
+   - `ACCESS_TEAM_DOMAIN` = `<your-team>.cloudflareaccess.com`
+   - `ACCESS_AUD` = the AUD tag from step 3
+   - `ENCRYPTION_KEY` (type **Secret**) = a long random string, e.g. from `openssl rand -base64 48`.
+     Keep a copy somewhere safe: if it changes, everyone has to reconnect their calendars.
+5. Redeploy (Deployments → Retry), open the site, ⚙ → Your calendars → Sign in.
 
 Every push to `main` redeploys.
 
-## iCloud sync
-iCloud can't push changes to a web page, so the page asks `/api/events` when it opens, every hour
-(15 minutes or manual in settings) and when you tap **Refresh now**. The function reads all your
-calendars over CalDAV, expands repeating events, and caches the answer for 10 minutes.
+## Calendars and privacy
+- Each person adds an **iCloud account** (Apple ID + an app-specific password from account.apple.com)
+  or any **iCal link** (.ics / webcal, e.g. a Google or Outlook "secret address").
+- Connections are stored in KV encrypted with AES-GCM, using a key derived from `ENCRYPTION_KEY` and
+  the person's email; the KV key is an HMAC of the email. The API checks the Access token's signature
+  on every request and only ever opens the signed-in person's own record. Passwords and links are
+  never sent back to the browser.
+- Whoever holds `ENCRYPTION_KEY` and the KV data (the site owner) could in principle decrypt them, so
+  tell people to use app-specific passwords, which they can revoke at any time.
+- iCloud can't push changes to a web page. The page loads events when it opens, every hour (or 15
+  minutes, or only by hand, in settings) and on **Refresh now**. The server caches each person's
+  events for 10 minutes; Refresh now skips the cache.
+
+## API (functions/)
+`GET /api/me` · `POST /api/connections` · `DELETE /api/connections/:id` ·
+`GET /api/events?start=YYYY-MM-DD&end=YYYY-MM-DD[&force=1]` · `GET /api/login` · `GET /api/logout`.
+`functions/_lib/ics.js` reads iCalendar data and expands repeating events (RRULE, EXDATE, moved instances).

@@ -160,10 +160,23 @@ function addUnits(dn, lv, n) {
 }
 
 // ---------------------------------------------------------------- events (iCloud via /api/events)
-let events = {}, evStatus = CFG.api ? 'Not synced yet' : 'Not connected in this preview', calendars = [];
+// The wheel is public; calendars appear only for a signed-in person (Cloudflare Access).
+let events = {}, evStatus = '', calendars = [], account = null, evErrors = [];
 let lastSync = 0;
-async function syncEvents(force) {
+const api = (path, opt = {}) => fetch(CFG.api + path, { credentials: 'same-origin', ...opt, headers: { 'X-Wheel': '1', ...(opt.body ? { 'Content-Type': 'application/json' } : {}), ...(opt.headers || {}) } });
+async function loadAccount() {
   if (!CFG.api) return;
+  try {
+    const r = await api('/me');
+    const j = r.ok ? await r.json() : null;
+    account = j && j.signedIn ? j : null;
+  } catch (e) { account = null; }   // not signed in: Access redirects, which fetch can't follow
+  if (!account) { events = {}; calendars = []; built = null; draw(); }
+  paintAccount();
+}
+async function syncEvents(force) {
+  if (!CFG.api || !account) return;
+  if (!account.connections.length) { evStatus = 'No calendars connected yet'; paintStatus(); return; }
   const c = ymd(curDn()), from = dnOf(c.y - 1, 0, 1), to = dnOf(c.y + 2, 0, 1);
   if (!force && Date.now() - lastSync < set.refresh * 6e4 * .9) return;
   evStatus = 'Syncing…'; paintStatus();
@@ -172,7 +185,7 @@ async function syncEvents(force) {
     const r = await fetch(`${CFG.api}/events?start=${iso(from)}&end=${iso(to)}${force ? "&force=1" : ""}`, { credentials: 'include' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const j = await r.json();
-    calendars = j.calendars || [];
+    calendars = j.calendars || []; evErrors = j.errors || [];
     const map = {};
     for (const e of j.events || []) {
       const s = Date.parse(e.start), en = Date.parse(e.end);
@@ -182,7 +195,7 @@ async function syncEvents(force) {
       for (let dn = d0; dn <= Math.max(d0, d1) && dn - d0 < 60; dn++) (map[dn] = map[dn] || []).push({ ...e, s, en });
     }
     events = map; lastSync = Date.now();
-    evStatus = `Synced ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${(j.events || []).length} events`;
+    evStatus = `Synced ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${(j.events || []).length} events` + evErrors.map(x => ` · ${x.label}: ${x.error}`).join('');
     built = null; draw(); paintPanel();
   } catch (err) { evStatus = 'Sync failed: ' + err.message; }
   paintStatus();
@@ -190,6 +203,7 @@ async function syncEvents(force) {
 const eventsOn = dn => (events[dn] || []).filter(e => !set.hiddenCals.includes(e.cal));
 let syncTimer = null;
 function scheduleSync() { clearInterval(syncTimer); if (CFG.api && set.refresh > 0) syncTimer = setInterval(() => syncEvents(true), set.refresh * 6e4); }
+if (window.WHEEL_CFG) document.addEventListener('visibilitychange', () => { if (!document.hidden && !account) loadAccount(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) syncEvents(false); });
 
 // ---------------------------------------------------------------- geometry and view
@@ -240,7 +254,8 @@ function label(text, r, a, cls) {
 // draws twelve months centred on the cursor's month
 function build() {
   const c = ymd(curDn()), cm = c.y * 12 + c.m;
-  const key = cm + JSON.stringify(set);
+  const curSeasonT = seasonAt(turnOf(selDn) + .5 / 365).s.T;
+  const key = cm + '|' + curSeasonT + JSON.stringify(set);
   if (built === key) return;
   built = key;
   const m0 = cm - 6, from = dnOf(Math.floor(m0 / 12), m0 % 12, 1), to = dnOf(Math.floor((m0 + 12) / 12), (m0 + 12) % 12, 1);
@@ -271,10 +286,11 @@ function build() {
   const ml = [], big = [];
   for (let k = 0; k < 12; k++) {
     const mm = m0 + k, y = Math.floor(mm / 12), m = mm % 12, s = dnOf(y, m, 1), e = dnOf(y, m + 1, 1);
-    if (m % 2) out.push(`<path class="mseg" d="${sector(R.monthIn, R.mmarkIn, A(s), A(e))}"/>`);
+    const isCur = mm === cm;
+    if (m % 2 || isCur) out.push(`<path class="mseg${isCur ? ' cur' : ''}" d="${sector(R.monthIn, R.mmarkIn, A(s), A(e))}"/>`);
     ml.push(radial(R.monthIn, R.rim, A(s)));
     big.push(label(m === 0 ? `1 Jan ${y}` : `1 ${MONTHS[m].slice(0, 3)}`, 770, A(s + 1.7), 'mmark' + (m === 0 ? ' ymark' : '')));
-    big.push(label(MONTHS[m], 650, (A(s) + A(e)) / 2, 'mlab'));
+    big.push(label(MONTHS[m], 650, (A(s) + A(e)) / 2, 'mlab' + (isCur ? ' cur' : '')));
     if (m === 0) out.push(`<path class="ystart" d="${radial(R.seasonIn, R.rim + 30, A(s))}"/>`);
   }
   out.push(`<path class="mline" d="${ml.join('')}"/>`);
@@ -284,8 +300,10 @@ function build() {
   for (let i = 0; i < sb.length - 1; i++) {
     const a = Math.max(T0, sb[i].T), b = Math.min(T1, sb[i + 1].T);
     if (b <= a) continue;
+    const sc = sb[i].name.toLowerCase() + (sb[i].T === curSeasonT ? ' cur' : '');
+    out.unshift(`<path class="sfill s-${sc}" d="${sector(R.seasonIn, R.monthIn, angT(a), angT(b))}"/>`);
     if (sb[i].T > T0) sl.push(radial(R.seasonIn, R.monthIn, angT(sb[i].T)));
-    if ((b - a) * 365 > 25) big.push(label(sb[i].name, 470, angT((a + b) / 2), 'slab'));
+    if ((b - a) * 365 > 25) big.push(label(sb[i].name, 470, angT((a + b) / 2), 'slab' + (sb[i].T === curSeasonT ? ' cur' : '')));
   }
   out.push(`<path class="sline" d="${sl.join('')}"/>`);
   // moon
@@ -337,7 +355,7 @@ function paintHub(cy) {
   if (key === hubKey) return; hubKey = key;
   const t = ymd(dn);
   $('h1').textContent = WD[t.wd]; $('h2').textContent = t.d; $('h3').textContent = MONTHS[t.m]; $('h4').textContent = t.y;
-  $('h5').textContent = level === 'year' ? '' : level === 'day' ? (holOf(dn) ? holOf(dn)[0] : '') : unitName(level, dn);
+  $('h5').textContent = holOf(dn) ? holOf(dn)[0] : '';   // only a holiday name, never month or season
   const top = $('top');
   top.textContent = `${fmt(dn, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}${level !== 'day' && level !== 'year' ? '  ·  ' + unitName(level, dn) : ''}`;
   top.classList.toggle('show', cy < 70);
@@ -549,13 +567,12 @@ function openSettings() {
     <h3>Wheel</h3>
     ${chk('moon', 'Moon phases')}${chk('weekend', 'Shade weekends')}
     ${sel('theme', 'Appearance', [['auto', 'Match device'], ['light', 'Light'], ['dark', 'Dark']])}
-    <h3>iCloud calendars</h3>
-    <p class="status" id="evstatus">${esc(evStatus)}</p>
+    <h3>Your calendars</h3><div id="acct"></div>
     ${sel('refresh', 'Refresh', [[15, 'Every 15 minutes'], [60, 'Every hour'], [0, 'Only by hand']])}
-    ${cals}<button class="wide" id="syncnow"${CFG.api ? '' : ' disabled'}>Refresh now</button>`;
+    ${cals}`;
+  paintAccount();
   $('settings').classList.remove('hidden');
   $('settings').querySelector('.x').onclick = closeSettings;
-  $('syncnow').onclick = () => syncEvents(true);
   $('settings').querySelectorAll('[data-k]').forEach(el => el.addEventListener('change', () => {
     const k = el.dataset.k;
     set[k] = el.type === 'checkbox' ? el.checked : (typeof DEFAULTS[k] === 'number' ? +el.value : el.value);
@@ -566,6 +583,43 @@ function openSettings() {
     const id = el.dataset.cal; set.hiddenCals = set.hiddenCals.filter(x => x !== id); if (!el.checked) set.hiddenCals.push(id);
     saveSettings(); built = null; draw(); paintPanel();
   }));
+}
+function paintAccount() {
+  const el = $('acct');
+  if (!el) return;
+  if (!CFG.api) { el.innerHTML = '<p class="status">Calendars work on the hosted site, after you sign in.</p>'; return; }
+  if (!account) {
+    el.innerHTML = `<p class="status">The wheel is public. Sign in to add your own calendars; only you can see them.</p><a class="wide btn" href="${CFG.api}/login">Sign in</a>`;
+    return;
+  }
+  const list = account.connections.map(c => `<div class="row"><span>${esc(c.label)} <small>${c.type === 'caldav' ? 'iCloud' : 'iCal link'} · ${esc(c.detail)}</small></span><button class="mini" data-del="${esc(c.id)}">Remove</button></div>`).join('');
+  el.innerHTML = `<p class="status">Signed in as ${esc(account.email)} · <a href="${CFG.api}/logout">Sign out</a></p>
+    ${list}
+    <details class="add"><summary>Add a calendar</summary>
+      <label class="row"><span>Type</span><select id="ctype"><option value="caldav">iCloud account</option><option value="ics">iCal link (.ics / webcal)</option></select></label>
+      <label class="row"><span>Name</span><input id="clabel" placeholder="Home" maxlength="60"></label>
+      <div id="f-caldav"><label class="row"><span>Apple ID</span><input id="cuser" type="email" autocomplete="off" placeholder="you@icloud.com"></label>
+        <label class="row"><span>App-specific password</span><input id="cpass" type="password" autocomplete="new-password" placeholder="xxxx-xxxx-xxxx-xxxx"></label>
+        <p class="status">Make one at account.apple.com › Sign-In and Security › App-Specific Passwords. Never use your normal Apple password. It is stored encrypted and only used to read your calendars.</p></div>
+      <div id="f-ics" hidden><label class="row"><span>Link</span><input id="curl" type="url" placeholder="webcal://…"></label></div>
+      <p class="status err" id="cerr"></p><button class="wide" id="cadd">Connect</button></details>
+    <p class="status" id="evstatus">${esc(evStatus)}</p><button class="wide" id="syncnow">Refresh now</button>`;
+  $('syncnow').onclick = () => syncEvents(true);
+  $('ctype').onchange = () => { $('f-caldav').hidden = $('ctype').value !== 'caldav'; $('f-ics').hidden = $('ctype').value !== 'ics'; };
+  $('cadd').onclick = async () => {
+    const type = $('ctype').value, body = { type, label: $('clabel').value };
+    if (type === 'caldav') { body.username = $('cuser').value; body.password = $('cpass').value; } else body.url = $('curl').value;
+    $('cadd').disabled = true; $('cerr').textContent = 'Checking…';
+    try {
+      const r = await api('/connections', { method: 'POST', body: JSON.stringify(body) }), j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+      account.connections = j.connections; paintAccount(); syncEvents(true);
+    } catch (e) { $('cerr').textContent = e.message; $('cadd').disabled = false; }
+  };
+  el.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    const r = await api('/connections/' + encodeURIComponent(b.dataset.del), { method: 'DELETE' });
+    if (r.ok) { account.connections = (await r.json()).connections; paintAccount(); syncEvents(true); }
+  });
 }
 function closeSettings() { $('settings').classList.add('hidden'); }
 function paintStatus() { const el = $('evstatus'); if (el) el.textContent = evStatus; }
@@ -580,7 +634,9 @@ function start() {
   applyTheme(); measure();
   selDn = todayDn(); level = 'month';
   st.k = kOf(level); st.th = thOf(snapTurn(level, selDn));
-  render(); scheduleSync(); syncEvents(true);
+  render(); scheduleSync();
+  if (location.search.includes('signedin')) history.replaceState(null, '', location.pathname);
+  loadAccount().then(() => syncEvents(true));
 }
 addEventListener('resize', () => { measure(); st.k = kOf(level); hubKey = ''; render(); });
 start();
