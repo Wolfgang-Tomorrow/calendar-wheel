@@ -52,7 +52,7 @@ and connect their own calendars, which only they can see. One-time setup in the 
    - Do **not** use the Worker's own "Enable Cloudflare Access" switch: that would hide the whole wheel.
 3. **Variables.** Workers & Pages → calendar-wheel → Settings → Variables and Secrets:
    - `ACCESS_TEAM_DOMAIN` (text) = `<team>.cloudflareaccess.com`
-   - `ACCESS_AUD` (text) = the AUD tag
+   - `ACCESS_AUD` (text) = the AUD tag (can be left out when the Worker's own Access switch protects the whole site)
    - `ENCRYPTION_KEY` (**secret**) = a long random string, e.g. from `openssl rand -base64 48`. Keep a
      copy: if it changes, everyone has to reconnect their calendars.
    `wrangler.jsonc` has `keep_vars`, so deploys don't wipe these.

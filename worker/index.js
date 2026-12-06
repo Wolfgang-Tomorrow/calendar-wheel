@@ -22,7 +22,7 @@ export default {
         if (!m) continue;
         const fn = mod[method(request.method)] || mod.onRequest;
         if (!fn) return new Response('Method not allowed', { status: 405 });
-        return fn({ request, env, params: param ? { [param]: m[1] } : {}, waitUntil: p => ctx.waitUntil(p) });
+        return fn({ request, env, params: param ? { [param]: m[1] } : {}, waitUntil: p => ctx.waitUntil(p), access: ctx.access });
       }
       return new Response('Not found', { status: 404 });
     }

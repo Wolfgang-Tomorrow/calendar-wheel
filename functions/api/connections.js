@@ -4,10 +4,10 @@ import { currentUser, json, sameSite } from '../_lib/auth.js';
 import { load, save, publicView } from '../_lib/store.js';
 import { checkIcsUrl, testConnection } from '../_lib/sources.js';
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, access }) {
   try {
     if (!sameSite(request)) return json({ error: 'Not allowed' }, 403);
-    const email = await currentUser(request, env);
+    const email = await currentUser(request, env, access);
     if (!email) return json({ error: 'Sign in first' }, 401);
     const b = await request.json().catch(() => ({}));
     const label = String(b.label || '').trim().slice(0, 60);

@@ -31,8 +31,11 @@ function tokenFrom(request) {
 }
 
 // Returns the signed-in email (lower case) or null.
-export async function currentUser(request, env) {
-  if (!env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) throw new Error('ACCESS_TEAM_DOMAIN and ACCESS_AUD are not set');
+// `access` is the Worker's ctx.access (set by Cloudflare when Access protects the Worker itself);
+// its audience tag stands in for ACCESS_AUD when that variable isn't set.
+export async function currentUser(request, env, access) {
+  const AUD = env.ACCESS_AUD || (access && access.aud);
+  if (!env.ACCESS_TEAM_DOMAIN || !AUD) throw new Error('ACCESS_TEAM_DOMAIN (and ACCESS_AUD) are not set');
   const token = tokenFrom(request);
   if (!token) return null;
   const parts = token.split('.');
@@ -47,7 +50,7 @@ export async function currentUser(request, env) {
   if (!ok) return null;
   const now = Date.now() / 1000;
   const aud = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
-  if (!aud.includes(env.ACCESS_AUD) || payload.iss !== `https://${team}` || (payload.exp && payload.exp < now) || (payload.nbf && payload.nbf > now + 60)) return null;
+  if (!aud.includes(AUD) || payload.iss !== `https://${team}` || (payload.exp && payload.exp < now) || (payload.nbf && payload.nbf > now + 60)) return null;
   return payload.email ? String(payload.email).toLowerCase() : null;
 }
 
