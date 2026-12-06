@@ -1,0 +1,11 @@
+{
+  // Cloudflare Worker: the public wheel (static page in ./site) plus the calendar API (/api/*).
+  "name": "calendar-wheel",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./site", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  // keep variables and secrets set in the dashboard (ACCESS_TEAM_DOMAIN, ACCESS_AUD, ENCRYPTION_KEY)
+  "keep_vars": true
+  // After creating the KV namespace for calendar connections, add:
+  // "kv_namespaces": [{ "binding": "CONNECTIONS", "id": "<namespace id>" }]
+}

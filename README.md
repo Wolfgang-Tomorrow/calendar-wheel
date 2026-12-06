@@ -24,28 +24,39 @@ python3 calendar_wheel.py --variant clock|horizon|side -o x.html # round-1 trial
 `app/` holds the page (index.html, style.css, astro.js, app.js); `calendar_wheel.py` inlines them into
 one file. `astro.py` / `app/astro.js` compute seasons and moon phases (Meeus) and sunrise/sunset (NOAA).
 
-## Hosting on Cloudflare Pages
+## Hosting on Cloudflare (Worker)
+Live at https://calendar-wheel.wolfgang-tomorrow.workers.dev. The Worker (`worker/index.js`,
+`wrangler.jsonc`) serves the page from `site/` and the calendar API under `/api`. Cloudflare Workers
+Builds deploys every push to `main`.
+
+`site/index.html` is generated and committed, so the deploy needs no Python. After changing
+anything in `app/` or `functions/_lib/ics.js`, rebuild it before committing:
+`python3 calendar_wheel.py --app --api /api -o site/index.html`
+
 The wheel is public. Calendar data is private: anyone can sign in (Cloudflare Access, email code)
-and connect their own calendars, which only they can see.
+and connect their own calendars, which only they can see. One-time setup in the dashboard:
 
-1. **Pages project.** Cloudflare dashboard → Workers & Pages → Create → Pages → Connect to Git →
-   this repository. Framework preset: None. Build command:
-   `python3 calendar_wheel.py --app --api /api -o site/index.html`. Build output directory: `site`.
-2. **Storage.** Workers & Pages → KV → create a namespace `calendar-wheel-connections`. In the Pages
-   project → Settings → Bindings → add KV namespace, variable name `CONNECTIONS`.
-3. **Sign-in.** Zero Trust → Settings → Authentication: make sure *One-time PIN* is on (add Google or
-   Apple later if you like). Zero Trust → Access → Applications → Add → Self-hosted:
-   - Domain: your site's hostname, **path `api`** (only the calendar API is protected; the wheel stays public).
-   - Policy: Action *Allow*, Include *Everyone* (anyone who proves their email). Use *Emails* instead to invite only certain people.
-   - After saving, copy the application's **AUD tag**.
-4. **Variables** (Pages project → Settings → Variables and secrets, Production):
-   - `ACCESS_TEAM_DOMAIN` = `<your-team>.cloudflareaccess.com`
-   - `ACCESS_AUD` = the AUD tag from step 3
-   - `ENCRYPTION_KEY` (type **Secret**) = a long random string, e.g. from `openssl rand -base64 48`.
-     Keep a copy somewhere safe: if it changes, everyone has to reconnect their calendars.
-5. Redeploy (Deployments → Retry), open the site, ⚙ → Your calendars → Sign in.
+1. **Storage.** Storage & Databases → KV → Create namespace `calendar-wheel-connections`. Copy its ID
+   into `wrangler.jsonc` as `"kv_namespaces": [{ "binding": "CONNECTIONS", "id": "<ID>" }]` (or send
+   the ID to Claude). The ID is not a secret.
+2. **Sign-in.** Zero Trust → Settings → Authentication: turn on *One-time PIN*. Zero Trust → Access →
+   Applications → Add an application → Self-hosted:
+   - Public hostname `calendar-wheel.wolfgang-tomorrow.workers.dev`, **path `api`** (only the API is
+     protected; the wheel stays public).
+   - Policy: Action *Allow*, Include *Everyone* (anyone who proves their email). Use *Emails* to invite only certain people.
+   - Save, then copy the application's **Application Audience (AUD) tag** and note your team domain
+     (Zero Trust → Settings → Custom Pages, `<team>.cloudflareaccess.com`).
+   - Do **not** use the Worker's own "Enable Cloudflare Access" switch: that would hide the whole wheel.
+3. **Variables.** Workers & Pages → calendar-wheel → Settings → Variables and Secrets:
+   - `ACCESS_TEAM_DOMAIN` (text) = `<team>.cloudflareaccess.com`
+   - `ACCESS_AUD` (text) = the AUD tag
+   - `ENCRYPTION_KEY` (**secret**) = a long random string, e.g. from `openssl rand -base64 48`. Keep a
+     copy: if it changes, everyone has to reconnect their calendars.
+   `wrangler.jsonc` has `keep_vars`, so deploys don't wipe these.
+4. Open the site → ⚙ → Your calendars → Sign in.
 
-Every push to `main` redeploys.
+The same code also runs on Cloudflare Pages (`functions/` is a Pages Functions folder): build command
+as above, output directory `site`, KV binding `CONNECTIONS`.
 
 ## Calendars and privacy
 - Each person adds an **iCloud account** (Apple ID + an app-specific password from account.apple.com)
