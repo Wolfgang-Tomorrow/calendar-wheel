@@ -1,0 +1,24 @@
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@300;400;500;600&family=Barlow:wght@400;500;600&display=swap');
+/* Trial B · Horizon: night sky, pale chalk lines, coral cursor */
+:root{color-scheme:dark;--bg:#101317;--ink:#e8eef6;--accent:#ff7a59;--panel:#1b2027;--chip:rgba(27,32,39,.9);--line2:rgba(232,238,246,.16);--wk:rgba(232,238,246,.07);
+--ui:'Barlow',system-ui,sans-serif;--num:'Barlow Condensed',system-ui,sans-serif;--head:500 26px/1.05 'Barlow Condensed',system-ui,sans-serif}
+.rim{fill:none;stroke:#e8eef6;stroke-width:1.4}
+.ring circle{fill:none;stroke:rgba(232,238,246,.55);stroke-width:.8}
+.tick{fill:none;stroke:rgba(232,238,246,.7);stroke-width:.6}
+.tick.mon{stroke:#e8eef6;stroke-width:1}
+.wline{stroke:rgba(232,238,246,.45);stroke-width:.6;fill:none}
+.mline{stroke:#e8eef6;stroke-width:1.1;fill:none}
+.sline{stroke:#e8eef6;stroke-width:1.4;fill:none}
+.ystart{stroke:#ff7a59;stroke-width:2;fill:none}
+.wkend{fill:rgba(232,238,246,.06)}
+.holfill{fill:rgba(255,122,89,.22)}
+.mseg{fill:none}.mseg.odd{fill:rgba(232,238,246,.035)}
+.sseg{fill:none}.s-winter{fill:rgba(120,170,255,.07)}.s-summer{fill:rgba(255,200,120,.06)}
+.moon{stroke:#e8eef6;stroke-width:1}.moon.full{fill:#e8eef6}.moon.new{fill:#101317}
+.dnum{fill:#e8eef6;font-weight:500}.dnum.we{fill:#97a3b3}.dnum.hol{fill:#ff7a59}
+.dwd{fill:#7d8896}.dwd.we{fill:#5d6672}
+.wlab{fill:#c8d2de;font-weight:400}
+.mmark{fill:#97a3b3}
+.mlab{fill:#e8eef6;font-weight:300;letter-spacing:.06em;text-transform:uppercase}
+.slab{fill:#c8d2de;font-weight:300;letter-spacing:.1em;text-transform:uppercase}
+.hubyear{fill:#e8eef6;font-weight:300;letter-spacing:.08em}
