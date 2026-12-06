@@ -366,12 +366,7 @@ function goTo(lv, dn, ms) {
   animateTo(kOf(lv), th, ms);
 }
 const step = n => goTo(level, selDn + n, 220);
-function zoomStep(n) { const i = Math.max(0, Math.min(4, LEVELS.indexOf(level) + n)); goTo(LEVELS[i], level === 'year' ? (ymd(selDn).y === ymd(curDn()).y ? selDn : curDn()) : selDn); }
-function nearestLevel() {
-  let best = level, bd = 1e9;
-  for (const lv of LEVELS) { const d = Math.abs(Math.log(st.k / kOf(lv))); if (d < bd) { bd = d; best = lv; } }
-  return best;
-}
+function zoomStep(n) { const i = Math.max(0, Math.min(4, LEVELS.indexOf(level) + n)); if (LEVELS[i] !== level) goTo(LEVELS[i], selDn, 1); }
 
 // ---------------------------------------------------------------- gestures: sideways = time, up/down = zoom
 let g = null;
@@ -382,45 +377,41 @@ function onDown(e) {
   e.currentTarget.setPointerCapture(e.pointerId);
   g = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), mode: 'tap', k0: st.k, th0: st.th, T0: curT(), lv0: level, src: e.currentTarget, target: e.target, hist: [] };
 }
+// Time: starts with a sideways move, then follows the finger round in circles so you can keep
+// spinning; ends on lift and settles on the nearest day. Zoom: each 60 px up/down snaps one level.
+const DAYS_PER_CIRCLE = { day: 14, week: 49, month: 120, season: 240, year: 365.25 };
+function pivot() {
+  const [cx, cy] = centre();
+  return cy > 0 ? [cx, cy] : [view.W / 2, view.H * .45];
+}
+const fingerAng = (x, y, p) => Math.atan2(-(x - p[0]), y - p[1]) * 180 / Math.PI;
 function onMove(e) {
   if (!g || e.pointerId !== g.id) return;
-  const dx = e.clientX - g.x0, dy = e.clientY - g.y0;
-  if (g.mode === 'tap' && Math.hypot(dx, dy) > 10) g.mode = Math.abs(dx) > Math.abs(dy) ? 'time' : 'zoom';
+  const x = e.clientX, y = e.clientY, dx = x - g.x0, dy = y - g.y0;
+  if (g.mode === 'tap' && Math.hypot(dx, dy) > 10) {
+    g.mode = Math.abs(dx) > Math.abs(dy) ? 'time' : 'zoom';
+    g.piv = pivot(); g.last = fingerAng(x, y, g.piv); g.zy = 0;
+  }
   if (g.mode === 'time') {
-    st.th = g.th0 - dx / (st.k * 950) * 180 / Math.PI;
-    g.hist.push([performance.now(), st.th]); if (g.hist.length > 6) g.hist.shift();
+    const a = fingerAng(x, y, g.piv), d = ndiff(a - g.last); g.last = a;
+    st.th += d * DAYS_PER_CIRCLE[level] / 365.25;
+    const dn = curDn();
+    if (dn !== selDn) { selDn = dn; hubKey = ''; }
     draw();
   } else if (g.mode === 'zoom') {
-    st.k = Math.max(kOf('year') * .8, Math.min(kOf('day') * 1.25, g.k0 * Math.exp(dy * .009)));
-    draw();
+    const n = Math.trunc((dy - g.zy) / 60);
+    if (n) {
+      g.zy += n * 60;
+      const i = Math.max(0, Math.min(4, LEVELS.indexOf(level) - n));
+      if (LEVELS[i] !== level) goTo(LEVELS[i], selDn, 1);
+    }
   }
 }
 function onUp(e) {
   if (!g || e.pointerId !== g.id) return;
   const G = g; g = null;
-  const dx = e.clientX - G.x0, dy = e.clientY - G.y0;
-  if (G.mode === 'tap') return performance.now() - G.t0 < 450 && tap(e.clientX, e.clientY, G.src, G.target);
-  if (G.mode === 'zoom') {
-    let lv = nearestLevel();
-    if (lv === G.lv0 && Math.abs(dy) > 28) lv = LEVELS[Math.max(0, Math.min(4, LEVELS.indexOf(lv) + (dy > 0 ? -1 : 1)))];
-    const dn = G.lv0 === 'year' ? (ymd(selDn).y === ymd(curDn()).y ? selDn : curDn()) : selDn;
-    return goTo(lv, dn);
-  }
-  // time: follow the throw, then snap to the level's unit; a short flick moves at least one unit
-  const h = G.hist, n = h.length;
-  let v = 0;
-  if (n > 1 && performance.now() - h[n - 1][0] < 90) v = (h[n - 1][1] - h[0][1]) / Math.max(16, h[n - 1][0] - h[0][0]);
-  // time always moves in whole days: land on the nearest day, a short flick moves one day
-  const thEnd = st.th + v * 220, Tend = -thEnd / (set.dir * 360);
-  let dn = dnFromTurn(Tend + 1e-9);
-  if (dn === selDn && Math.abs(dx) > 30) dn = selDn + Math.sign(Tend - G.T0);
-  goTo(level, dn, 300);
-}
-// keep the weekday / day-of-month of the selected date when landing in a new unit
-function clampInto(dn) {
-  const [a, b] = unitOf(level, dn), s = dnFromTurn(a + 1e-9), e = dnFromTurn(b - 1e-9);
-  const off = selDn - dnFromTurn(unitOf(level, selDn)[0] + 1e-9);
-  return Math.min(e, s + Math.max(0, off));
+  if (G.mode === 'tap') return performance.now() - G.t0 < 450 && G.src.id === 'panel' && tap(e.clientX, e.clientY, G.src, G.target);
+  if (G.mode === 'time') goTo(level, selDn, 160);
 }
 for (const el of [S, $('panel')]) {
   el.addEventListener('pointerdown', onDown);
@@ -431,38 +422,27 @@ for (const el of [S, $('panel')]) {
 document.addEventListener('gesturestart', e => e.preventDefault());
 document.addEventListener('touchmove', e => { if (!e.target.closest('#settings')) e.preventDefault(); }, { passive: false });
 
+// taps on the wheel do nothing; in the detail panel a date opens that day
 function tap(x, y, src, target) {
-  if (src.id === 'panel') { const t = target.closest('[data-dn]'); if (t) goTo(t.dataset.lv || 'day', +t.dataset.dn); return; }
-  const { r, T } = toWheel(x, y), dn = dnFromTurn(T + 1e-9);
-  if (r > 1060) return;
-  const lv = r >= R.dayIn ? 'day' : r >= R.weekIn ? 'week' : r >= R.monthIn ? 'month' : r >= R.seasonIn ? 'season' : 'year';
-  goTo(lv, lv === 'year' ? dnOf(ymd(selDn).y, ymd(selDn).m, ymd(selDn).d) : dn);
-  if (lv !== 'year') showPanel(true);
+  const t = target.closest('[data-dn]');
+  if (t) goTo(t.dataset.lv || 'day', +t.dataset.dn);
 }
 
 // trackpad / mouse: horizontal scroll = time, vertical = zoom
-let wAcc = 0, wTimer = null, wMode = null;
+let tAcc = 0, zAcc = 0, zLock = 0;
 S.addEventListener('wheel', e => {
   e.preventDefault(); stop();
-  const horiz = Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey;
-  const d = horiz ? (e.deltaX || e.deltaY) : e.deltaY;
-  if (!wMode) wMode = horiz ? 'time' : 'zoom';
-  if (wMode === 'time') {
-    // trackpad / mouse: every 30 px of sideways scroll is one day
-    wAcc += d;
-    const n = Math.trunc(wAcc / 30);
-    if (n) { wAcc -= n * 30; selDn += n; goTo(level, selDn, 160); }
-    clearTimeout(wTimer); wTimer = setTimeout(() => { wMode = null; wAcc = 0; }, 200);
-    return;
+  if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) {
+    // every 30 px of sideways scroll is one day
+    tAcc += e.deltaX || e.deltaY;
+    const n = Math.trunc(tAcc / 30);
+    if (n) { tAcc -= n * 30; goTo(level, selDn + n, 160); }
+  } else {
+    // zoom snaps one level per 60 px, then pauses so trackpad momentum doesn't run on
+    if (performance.now() < zLock) return;
+    zAcc += e.deltaY;
+    if (Math.abs(zAcc) >= 60) { zoomStep(zAcc > 0 ? 1 : -1); zAcc = 0; zLock = performance.now() + 450; }
   }
-  else { wAcc += d; st.k = Math.max(kOf('year') * .8, Math.min(kOf('day') * 1.25, st.k * Math.exp(-d * .004))); }
-  draw();
-  clearTimeout(wTimer);
-  wTimer = setTimeout(() => {
-    const m = wMode; wMode = null;
-    if (m === 'zoom') { let lv = nearestLevel(); if (lv === level && Math.abs(wAcc) > 40) lv = LEVELS[Math.max(0, Math.min(4, LEVELS.indexOf(lv) + (wAcc > 0 ? 1 : -1)))]; wAcc = 0; goTo(lv, selDn); }
-
-  }, 180);
 }, { passive: false });
 $('panel').addEventListener('wheel', e => S.dispatchEvent(new WheelEvent('wheel', e)), { passive: true });
 

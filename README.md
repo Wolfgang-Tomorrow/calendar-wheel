@@ -5,13 +5,14 @@ month marks, month segments, seasons, and a hub that shows the selected date. Ja
 bottom. The interactive page turns through any year; Python also draws a static wheel for print.
 
 ## Use (iPhone or Mac)
-- **Swipe sideways** (trackpad: two-finger sideways scroll, keys ← →): move through time, always in
-  whole days at every zoom level. The red cursor rests on the selected day.
-- **Swipe up / down** (trackpad: two-finger vertical scroll, keys ↑ ↓): zoom out / in. Zoom levels are
-  Day, Week, Month, Season and Year. Zooming never pans or turns the wheel.
-- **Tap** a day, week, month or season on the wheel to jump to it; tap the hub for the year.
-- **◎** (lower left) jumps to today. **+** (lower right) shows the detail panel, which follows the
-  zoom level and takes the same swipes. **⚙** (upper left) opens settings.
+- **Spin through time:** start with a sideways finger move, then keep circling to spin forward
+  (clockwise) or back. Lift to stop; the wheel settles on a whole day and the hub follows as you go.
+  One circle is 14 days at Day zoom, 49 at Week, 120 at Month, 240 at Season and a year at Year.
+  Trackpad: two-finger sideways scroll, 30 px per day; keys ← →.
+- **Zoom:** slide up to zoom out, down to zoom in; every 60 px snaps one level (Day, Week, Month,
+  Season, Year). Trackpad: two-finger vertical scroll; keys ↑ ↓. Zooming never pans or turns the wheel.
+- **Buttons:** ◎ (lower left) jumps to today, + (lower right) opens and closes the detail panel,
+  ⚙ (upper left) opens settings. Taps on the wheel do nothing. The panel takes the same swipes.
 
 ## Build
 ```sh
