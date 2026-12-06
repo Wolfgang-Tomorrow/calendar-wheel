@@ -35,7 +35,6 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 :root[data-mode=dark] .mseg.cur{fill:#5a5f67}
 #stage .mlab.cur{fill:#fff;font-weight:600}.holfill{fill:var(--hol)}.mseg{fill:var(--mseg)}
 .moon{stroke:var(--ink);stroke-width:1}.moon.full{fill:var(--bg)}.moon.new{fill:var(--ink)}
-.evdot{stroke:none}
 #stage .dnum{font-size:13px;font-weight:500}#stage .dnum.we{fill:var(--soft)}#stage .dnum.hol{fill:var(--accent)}
 #stage .dnum.today{font-weight:700;text-decoration:underline}
 #stage .dwd{font-size:9px;fill:var(--faint)}

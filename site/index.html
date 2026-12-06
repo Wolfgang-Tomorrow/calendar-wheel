@@ -52,7 +52,6 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 :root[data-mode=dark] .mseg.cur{fill:#5a5f67}
 #stage .mlab.cur{fill:#fff;font-weight:600}.holfill{fill:var(--hol)}.mseg{fill:var(--mseg)}
 .moon{stroke:var(--ink);stroke-width:1}.moon.full{fill:var(--bg)}.moon.new{fill:var(--ink)}
-.evdot{stroke:none}
 #stage .dnum{font-size:13px;font-weight:500}#stage .dnum.we{fill:var(--soft)}#stage .dnum.hol{fill:var(--accent)}
 #stage .dnum.today{font-weight:700;text-decoration:underline}
 #stage .dwd{font-size:9px;fill:var(--faint)}
@@ -176,7 +175,7 @@ body.wide #hint{padding:8px 12px;border-radius:12px;background:var(--panel);bord
 <div id="safe"></div>
 <svg id="stage" xmlns="http://www.w3.org/2000/svg" aria-label="Calendar wheel">
   <g id="wheel">
-    <g class="ring"><circle r="900"/><circle r="840"/><circle r="747"/><circle r="567"/></g>
+    <g class="ring"><circle r="900"/><circle r="852"/><circle r="759"/><circle r="579"/></g>
     <circle class="rim" r="1000"/>
     <g id="win"></g>
     <path id="selday" d=""/>
@@ -471,7 +470,7 @@ function expand(vevents, fromMs, toMs) {
 const $ = id => document.getElementById(id);
 const SVGNS = 'http://www.w3.org/2000/svg';
 // outside in: multi-day events (dayOut..rim), days, months, seasons, hub
-const R = { rim: 1000, dayOut: 900, dayIn: 840, monthIn: 747, seasonIn: 567 };
+const R = { rim: 1000, dayOut: 900, dayIn: 852, monthIn: 759, seasonIn: 579 };
 // Zoom levels, closest first; each shows roughly twice the days of the one before.
 // The phone leaves out the closest one (too close on a small screen).
 const ALL_LEVELS = ['day', 'week', 'fortnight', 'month', 'twomonths', 'season', 'year'];
@@ -843,11 +842,6 @@ function build() {
     if (t.d !== 1) (dn === weekStartDn(dn) ? tickL : tick).push(radial(R.dayOut - (dn === weekStartDn(dn) ? 12 : 7), R.dayOut, a0));
     const cls = (t.wd >= 5 ? ' we' : '') + (h ? ' hol' : '') + (dn === todayDn() ? ' today' : '');
     dlab.push(label(t.d, 877, am, 'dnum' + cls), label('MTWTFSS'[t.wd], 861, am, 'dwd' + cls));
-    const ev = eventsOn(dn).filter(e => !spanSet.has(e));
-    ev.slice(0, 3).forEach((e, i) => {
-      const [x, y] = dir(a0 + (a1 - a0) * (i + 1) / 4).map(v => f1(v * 849));
-      out.push(`<circle class="evdot" cx="${x}" cy="${y}" r="3" style="fill:${esc(e.color || 'var(--accent)')}"/>`);
-    });
   }
   out.unshift(`<path class="wkend" d="${wk.join('')}"/><path class="holfill" d="${hol.join('')}"/>`);
   out.push(`<path class="tick" d="${tick.join('')}"/><path class="tick mon" d="${tickL.join('')}"/>${arcs.join('')}`);
@@ -858,7 +852,7 @@ function build() {
     const isCur = mm === cm;
     if (m % 2 || isCur) out.push(`<path class="mseg${isCur ? ' cur' : ''}" d="${sector(R.monthIn, R.dayIn, A(s), A(e))}"/>`);
     ml.push(radial(R.monthIn, R.rim, A(s)));
-    big.push(label(m === 0 ? `January ${y}` : MONTHS[m], 794, (A(s) + A(e)) / 2, 'mlab' + (isCur ? ' cur' : '')));
+    big.push(label(m === 0 ? `January ${y}` : MONTHS[m], 806, (A(s) + A(e)) / 2, 'mlab' + (isCur ? ' cur' : '')));
     if (m === 0) out.push(`<path class="ystart" d="${radial(R.seasonIn, R.rim + 30, A(s))}"/>`);
   }
   out.push(`<path class="mline" d="${ml.join('')}"/>`);
@@ -871,7 +865,7 @@ function build() {
     const sc = sb[i].name.toLowerCase() + (sb[i].T === curSeasonT ? ' cur' : '');
     out.unshift(`<path class="sfill s-${sc}" d="${sector(R.seasonIn, R.monthIn, angT(a), angT(b))}"/>`);
     if (sb[i].T > T0) sl.push(radial(R.seasonIn, R.monthIn, angT(sb[i].T)));
-    if ((b - a) * 365 > 25) big.push(label(sb[i].name, 657, angT((a + b) / 2), 'slab' + (sb[i].T === curSeasonT ? ' cur' : ''))
+    if ((b - a) * 365 > 25) big.push(label(sb[i].name, 669, angT((a + b) / 2), 'slab' + (sb[i].T === curSeasonT ? ' cur' : ''))
       .replace('<text ', `<text data-s0="${f1(Math.min(angT(a), angT(b)))}" data-s1="${f1(Math.max(angT(a), angT(b)))}" `));
   }
   out.push(`<path class="sline" d="${sl.join('')}"/>`);
@@ -883,8 +877,8 @@ function build() {
   out.push(`<g class="dl">${dlab.join('')}</g><g class="bl">${big.join('')}</g>`);
   WIN.innerHTML = out.join('');
   labels = [...WIN.querySelectorAll('text[data-r]')].map(el => ({ el, r: +el.dataset.r, x: el.getAttribute('x'), y: el.getAttribute('y'), f: false,
-    s0: el.dataset.s0 === undefined ? null : +el.dataset.s0, s1: +el.dataset.s1, mid: +el.dataset.r, hw: el.textContent.length * 13 / 657 * 180 / Math.PI }));
-  dots = [...WIN.querySelectorAll('.moon,.evdot')];
+    s0: el.dataset.s0 === undefined ? null : +el.dataset.s0, s1: +el.dataset.s1, mid: +el.dataset.r, hw: el.textContent.length * 13 / 669 * 180 / Math.PI }));
+  dots = [...WIN.querySelectorAll('.moon')];
   dotR = 0; lodKey = '';
 }
 
@@ -900,7 +894,7 @@ function render() {
   const key = (pxDay > 10 ? 'zd ' : '') + (pxDay > 22 ? 'zw ' : '') + (st.k * 100 > 28 ? 'zk ' : '') + (st.k > .42 ? 'zm' : '');
   if (key !== lodKey) { S.setAttribute('class', key); lodKey = key; }
   // season names slide along their slice to stay on screen (and clear of the phone panel)
-  const hv = Math.asin(Math.min(1, (view.W / 2 - 16) / (657 * st.k))) * 180 / Math.PI, cur = -st.th;
+  const hv = Math.asin(Math.min(1, (view.W / 2 - 16) / (669 * st.k))) * 180 / Math.PI, cur = -st.th;
   for (const L of labels) if (L.s0 !== null) {
     const lo = Math.max(L.s0 + L.hw, cur - hv + L.hw), hi = Math.min(L.s1 - L.hw, cur + hv - L.hw);
     // on screen: stay as central as the slice allows; once the slice leaves the screen the name rides
@@ -908,7 +902,7 @@ function render() {
     const e0 = L.s0 + L.hw, e1 = L.s1 - L.hw;
     const a = lo <= hi ? Math.min(hi, Math.max(lo, L.mid)) : e0 <= e1 ? Math.min(e1, Math.max(e0, cur)) : L.mid;
     if (Math.abs(a - L.r) > .05) {
-      const [x, y] = dir(a).map(v => f1(v * 657));
+      const [x, y] = dir(a).map(v => f1(v * 669));
       L.r = a; L.x = x; L.y = y; L.f = null;
       L.el.setAttribute('x', x); L.el.setAttribute('y', y);
     }
