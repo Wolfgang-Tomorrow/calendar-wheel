@@ -161,16 +161,17 @@ function addUnits(dn, lv, n) {
 
 // ---------------------------------------------------------------- events (iCloud via /api/events)
 // The wheel is public; calendars appear only for a signed-in person (Cloudflare Access).
-let events = {}, evStatus = '', calendars = [], account = null, evErrors = [];
+let meError = '', events = {}, evStatus = '', calendars = [], account = null, evErrors = [];
 let lastSync = 0;
 const api = (path, opt = {}) => fetch(CFG.api + path, { credentials: 'same-origin', ...opt, headers: { 'X-Wheel': '1', ...(opt.body ? { 'Content-Type': 'application/json' } : {}), ...(opt.headers || {}) } });
 async function loadAccount() {
   if (!CFG.api) return;
   try {
     const r = await api('/me');
-    const j = r.ok ? await r.json() : null;
-    account = j && j.signedIn ? j : null;
-  } catch (e) { account = null; }   // not signed in: Access redirects, which fetch can't follow
+    const j = await r.json().catch(() => null);
+    account = r.ok && j && j.signedIn ? j : null;
+    meError = !r.ok && r.status !== 401 && j && j.error ? j.error : '';
+  } catch (e) { account = null; meError = ''; }   // not signed in: Access redirects, which fetch can't follow
   if (!account) { events = {}; calendars = []; built = null; draw(); }
   else await loadStore();      // show what the phone already has, before any network sync
   paintAccount();
@@ -643,11 +644,12 @@ function paintAccount() {
   if (!el) return;
   if (!CFG.api) { el.innerHTML = '<p class="status">Calendars work on the hosted site, after you sign in.</p>'; return; }
   if (!account) {
-    el.innerHTML = `<p class="status">The wheel is public. Sign in to add your own calendars; only you can see them.</p><a class="wide btn" href="${CFG.api}/login">Sign in</a>`;
+    el.innerHTML = `<p class="status">The wheel is public. Sign in to add your own calendars; only you can see them.</p>${meError ? `<p class="status err">Server: ${esc(meError)}</p>` : ''}<a class="wide btn" href="${CFG.api}/login">Sign in</a>
+      <p class="status"><a href="/cdn-cgi/access/logout">Sign out of Cloudflare Access</a> (if a sign-in is still active)</p>`;
     return;
   }
   const list = account.connections.map(c => `<div class="row"><span>${esc(c.label)} <small>${c.type === 'caldav' ? 'iCloud' : 'iCal link'} · ${esc(c.detail)}</small></span><button class="mini" data-del="${esc(c.id)}">Remove</button></div>`).join('');
-  el.innerHTML = `<p class="status">Signed in as ${esc(account.email)} · <a href="${CFG.api}/logout">Sign out</a></p>
+  el.innerHTML = `<p class="status">Signed in as ${esc(account.email)}</p>
     ${list}
     <details class="add"><summary>Add a calendar</summary>
       <label class="row"><span>Type</span><select id="ctype"><option value="caldav">iCloud account</option><option value="ics">iCal link (.ics / webcal)</option></select></label>
@@ -657,7 +659,8 @@ function paintAccount() {
         <p class="status">Make one at account.apple.com › Sign-In and Security › App-Specific Passwords. Never use your normal Apple password. It is stored encrypted and only used to read your calendars.</p></div>
       <div id="f-ics" hidden><label class="row"><span>Link</span><input id="curl" type="url" placeholder="webcal://…"></label></div>
       <p class="status err" id="cerr"></p><button class="wide" id="cadd">Connect</button></details>
-    <p class="status" id="evstatus">${esc(evStatus)}</p><button class="wide" id="syncnow">Refresh now</button>`;
+    <p class="status" id="evstatus">${esc(evStatus)}</p><button class="wide" id="syncnow">Refresh now</button>
+    <a class="wide btn" href="/cdn-cgi/access/logout">Sign out</a>`;
   $('syncnow').onclick = () => syncEvents(true);
   $('ctype').onchange = () => { $('f-caldav').hidden = $('ctype').value !== 'caldav'; $('f-ics').hidden = $('ctype').value !== 'ics'; };
   $('cadd').onclick = async () => {
