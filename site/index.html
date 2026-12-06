@@ -80,8 +80,10 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #more svg{transition:transform .25s}#more.on svg{transform:rotate(45deg)}#more.on{color:var(--accent)}
 #panel{position:absolute;z-index:3;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 68px);max-height:min(52%,460px);overflow:hidden;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 16px;box-shadow:0 8px 30px rgba(0,0,0,.12);touch-action:none;transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .2s;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 #panel.hidden{transform:translateY(-12px);opacity:0;pointer-events:none}
-#panel h2{margin:0;font-size:22px;font-weight:500;line-height:1.15}
-#panel .sub{margin:3px 0 10px;color:var(--soft);font-size:15px}
+#panel h2{margin:0;font-size:22px;font-weight:500;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+#panel .sub{margin:3px 0 10px;color:var(--soft);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+#panel .pm{flex:none}
+#panel .dl-in{position:relative;will-change:transform}
 #panel p{margin:4px 0}
 #panel dl{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;margin:6px 0;font-size:15px}
 #panel dt{color:var(--soft)}#panel dd{margin:0;font-variant-numeric:tabular-nums}
@@ -95,7 +97,7 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #panel .sub .lk{color:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
 #panel ul.multi li{justify-content:space-between}#panel ul.multi li .k{width:auto;text-align:right}
 #panel ul.multi li.on{font-weight:600}
-#panel .dlist{overflow:hidden;min-height:0;flex:1 1 auto;margin-top:8px;position:relative}
+#panel .dlist{overflow:hidden;min-height:0;flex:1 1 auto;margin-top:8px;position:relative;-webkit-mask-image:linear-gradient(transparent,#000 18px,#000 calc(100% - 18px),transparent);mask-image:linear-gradient(transparent,#000 18px,#000 calc(100% - 18px),transparent)}
 #panel .day{padding:6px 8px;border:1px solid transparent;border-radius:8px;margin:0 0 2px}
 #panel .day.cur{border-color:var(--accent);font-weight:600}
 #panel .day .dh{display:flex;gap:8px;align-items:baseline;font-size:14px;color:var(--soft);white-space:nowrap;overflow:hidden}
@@ -1098,33 +1100,71 @@ const PANEL_BEFORE = 3, PANEL_AFTER = 3;
 const short = { day: 'numeric', month: 'short' };
 const link = (dn, txt, lv = 'day') => `<button class="lk" data-dn="${dn}" data-lv="${lv}">${esc(txt)}</button>`;
 const sw = e => `<i class="sw" style="background:${esc(e.color || 'var(--accent)')}"></i>`;
+// The day list is built once for a stretch of days and only re-centred as the date changes, gliding
+// (not jumping) to the selected day; it is rebuilt when the date leaves that stretch or events change.
+const PANEL_SPAN = 21;                 // days built on each side of the centre
+let pBase = null, pEv = null, pSet = '', pOn = '', pPos = 0, pTarget = 0, pAnim = null;
+function panelDay(d, dn, multiSet) {
+  const t = ymd(d), hol = holOf(d), ev = eventsOn(d).filter(e => !multiSet.has(e)).sort((x, y) => (y.allDay - x.allDay) || x.s - y.s);
+  const rows = ev.map(e => `<li><span class="k">${e.allDay ? 'All day' : hhmm(e.s)}</span><span class="t">${sw(e)}${esc(e.title || '(no title)')}</span></li>`).join('');
+  return `<section class="day${d === dn ? ' cur' : ''}${d === todayDn() ? ' td' : ''}${t.wd >= 5 ? ' we' : ''}" data-day="${d}">
+    <div class="dh">${link(d, fmt(d, { weekday: 'short', day: 'numeric', month: 'short' }))}${d === todayDn() ? '<span class="tag">Today</span>' : ''}${hol ? `<span class="hol">${esc(hol[0])}</span>` : ''}</div>
+    ${rows ? `<ul>${rows}</ul>` : '<p class="none">No events</p>'}</section>`;
+}
+function fitLine(el, max, min) {      // one line, never wrapping: shrink the type until it fits
+  let f = max; el.style.fontSize = f + 'px';
+  while (el.scrollWidth > el.clientWidth + 1 && f > min) { f -= 1; el.style.fontSize = f + 'px'; }
+}
+function glide() {
+  const inner = $('panel').querySelector('.dl-in');
+  if (!inner) { pAnim = null; return; }
+  const d = pTarget - pPos;
+  if (Math.abs(d) < .4 || matchMedia('(prefers-reduced-motion: reduce)').matches) { pPos = pTarget; pAnim = null; }
+  else { pPos += d * .2; pAnim = requestAnimationFrame(glide); }
+  inner.style.transform = `translate3d(0,${-pPos.toFixed(1)}px,0)`;
+}
 function paintPanel() {
   const p = $('panel');
-  if (p.classList.contains('hidden')) return;
+  if (p.classList.contains('hidden')) { pBase = null; return; }
   const dn = selDn, a = dn - PANEL_BEFORE, b = dn + PANEL_AFTER + 1;
   const s = sunOn(dn), mo = moonOn(dn), w = weekNo(dn), se = seasonAt(turnOf(dn) + .5 / 365);
   const off = utcOffsetH(dn), off0 = utcOffsetH(dn - 1);
-  // multi-day events touching the days shown
+  if (!p.querySelector('.pin')) { p.innerHTML = '<div class="pin"><h2></h2><p class="sub"></p><div class="pm"></div><div class="dlist"><div class="dl-in"></div></div></div>'; pBase = null; }
+  // title rows: always one line each
+  const h2 = p.querySelector('h2'), sub = p.querySelector('.sub');
+  h2.textContent = fmt(dn, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  sub.innerHTML = `${link(dn, 'Week ' + w.n, 'week')} · ${link(dn, se.s.name, 'season')} · ☀ ${hhmm(s.rise)}–${hhmm(s.set)} · ${mo.ev ? `${PHASE[mo.ev.q]} ${hhmm(mo.ev.ms)}` : `Moon ${mo.illum}%`}${off !== off0 ? ` · ${off > off0 ? 'Clocks go forward' : 'Clocks go back'}` : ''}`;
+  const wide = isWide();
+  fitLine(h2, wide ? 28 : 22, 15); fitLine(sub, 15, 11);
+  // multi-day events touching the days around the selected one (only redrawn when the list changes)
   const multi = spans.filter(x => x.d1 >= a && x.d0 < b && !set.hiddenCals.includes(x.ev.cal)).sort((x, y) => x.d0 - y.d0 || y.d1 - x.d1);
   const multiSet = new Set(spans.map(x => x.ev));
   const range = x => x.d0 === x.d1 ? fmt(x.d0, short) : ymd(x.d0).m === ymd(x.d1).m ? `${ymd(x.d0).d}–${fmt(x.d1, short)}` : `${fmt(x.d0, short)} – ${fmt(x.d1, short)}`;
-  const multiHtml = multi.length ? `<h3>Ongoing</h3><ul class="multi">${multi.map(x => `<li class="${x.d0 <= dn && dn <= x.d1 ? 'on' : ''}"><span class="t">${sw(x.ev)}${esc(x.ev.title || '(no title)')}</span><span class="k">${range(x)}</span></li>`).join('')}</ul>` : '';
-  let days = '';
-  for (let d = a; d < b; d++) {
-    const t = ymd(d), hol = holOf(d), ev = eventsOn(d).filter(e => !multiSet.has(e)).sort((x, y) => (y.allDay - x.allDay) || x.s - y.s);
-    const rows = ev.map(e => `<li><span class="k">${e.allDay ? 'All day' : hhmm(e.s)}</span><span class="t">${sw(e)}${esc(e.title || '(no title)')}</span></li>`).join('');
-    days += `<section class="day${d === dn ? ' cur' : ''}${d === todayDn() ? ' td' : ''}${t.wd >= 5 ? ' we' : ''}">
-      <div class="dh">${link(d, fmt(d, { weekday: 'short', day: 'numeric', month: 'short' }))}${d === todayDn() ? '<span class="tag">Today</span>' : ''}${hol ? `<span class="hol">${esc(hol[0])}</span>` : ''}</div>
-      ${rows ? `<ul>${rows}</ul>` : '<p class="none">No events</p>'}</section>`;
+  const on = multi.length ? `<h3>Ongoing</h3><ul class="multi">${multi.map(x => `<li class="${x.d0 <= dn && dn <= x.d1 ? 'on' : ''}"><span class="t">${sw(x.ev)}${esc(x.ev.title || '(no title)')}</span><span class="k">${range(x)}</span></li>`).join('')}</ul>` : '';
+  if (on !== pOn) { pOn = on; p.querySelector('.pm').innerHTML = on; }
+  // the day list
+  const L = p.querySelector('.dlist'), inner = L.querySelector('.dl-in'), sk = JSON.stringify(set) + todayDn();
+  let fresh = false;
+  if (pBase === null || Math.abs(dn - pBase) > PANEL_SPAN - 8 || pEv !== events || pSet !== sk) {
+    const keep = pBase !== null && inner.querySelector(`[data-day="${prevPanelDn}"]`);
+    const keepOff = keep ? keep.offsetTop - pPos : null;           // where the old day sat on screen
+    pBase = dn; pEv = events; pSet = sk;
+    let h = ''; for (let d = dn - PANEL_SPAN; d <= dn + PANEL_SPAN; d++) h += panelDay(d, dn, multiSet);
+    inner.innerHTML = h;
+    const back = keepOff !== null && inner.querySelector(`[data-day="${prevPanelDn}"]`);
+    if (back) pPos = back.offsetTop - keepOff;                      // same picture as before, then glide
+    else fresh = true;
+    inner.style.transform = `translate3d(0,${-pPos.toFixed(1)}px,0)`;
   }
-  p.innerHTML = `<div class="pin">
-    <h2>${fmt(dn, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</h2>
-    <p class="sub">${link(dn, 'Week ' + w.n, 'week')} · ${link(dn, se.s.name, 'season')} · ☀ ${hhmm(s.rise)}–${hhmm(s.set)} · ${mo.ev ? `${PHASE[mo.ev.q]} ${hhmm(mo.ev.ms)}` : `Moon ${mo.illum}%`}${off !== off0 ? ` · ${off > off0 ? 'Clocks go forward' : 'Clocks go back'}` : ''}</p>
-    ${multiHtml}<div class="dlist">${days}</div></div>`;
-  // keep the selected day in the middle of the list
-  const L = p.querySelector('.dlist'), c = L.querySelector('.cur');
-  L.scrollTop = c.offsetTop - (L.clientHeight - c.offsetHeight) / 2;
+  inner.querySelectorAll('.day.cur').forEach(el => el.classList.remove('cur'));
+  const c = inner.querySelector(`[data-day="${dn}"]`);
+  c.classList.add('cur');
+  pTarget = Math.max(0, c.offsetTop - (L.clientHeight - c.offsetHeight) / 2);
+  if (fresh) { pPos = pTarget; inner.style.transform = `translate3d(0,${-pPos}px,0)`; }
+  prevPanelDn = dn;
+  if (!pAnim) pAnim = requestAnimationFrame(glide);
 }
+let prevPanelDn = null;
 
 // ---------------------------------------------------------------- settings
 function openSettings() {

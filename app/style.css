@@ -63,8 +63,10 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #more svg{transition:transform .25s}#more.on svg{transform:rotate(45deg)}#more.on{color:var(--accent)}
 #panel{position:absolute;z-index:3;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 68px);max-height:min(52%,460px);overflow:hidden;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 16px;box-shadow:0 8px 30px rgba(0,0,0,.12);touch-action:none;transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .2s;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 #panel.hidden{transform:translateY(-12px);opacity:0;pointer-events:none}
-#panel h2{margin:0;font-size:22px;font-weight:500;line-height:1.15}
-#panel .sub{margin:3px 0 10px;color:var(--soft);font-size:15px}
+#panel h2{margin:0;font-size:22px;font-weight:500;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+#panel .sub{margin:3px 0 10px;color:var(--soft);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+#panel .pm{flex:none}
+#panel .dl-in{position:relative;will-change:transform}
 #panel p{margin:4px 0}
 #panel dl{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;margin:6px 0;font-size:15px}
 #panel dt{color:var(--soft)}#panel dd{margin:0;font-variant-numeric:tabular-nums}
@@ -78,7 +80,7 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #panel .sub .lk{color:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
 #panel ul.multi li{justify-content:space-between}#panel ul.multi li .k{width:auto;text-align:right}
 #panel ul.multi li.on{font-weight:600}
-#panel .dlist{overflow:hidden;min-height:0;flex:1 1 auto;margin-top:8px;position:relative}
+#panel .dlist{overflow:hidden;min-height:0;flex:1 1 auto;margin-top:8px;position:relative;-webkit-mask-image:linear-gradient(transparent,#000 18px,#000 calc(100% - 18px),transparent);mask-image:linear-gradient(transparent,#000 18px,#000 calc(100% - 18px),transparent)}
 #panel .day{padding:6px 8px;border:1px solid transparent;border-radius:8px;margin:0 0 2px}
 #panel .day.cur{border-color:var(--accent);font-weight:600}
 #panel .day .dh{display:flex;gap:8px;align-items:baseline;font-size:14px;color:var(--soft);white-space:nowrap;overflow:hidden}
