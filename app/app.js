@@ -858,7 +858,7 @@ function panelDay(d, dn, multiSet) {
   const t = ymd(d), hol = holOf(d), ev = eventsOn(d).filter(e => !multiSet.has(e)).sort((x, y) => (y.allDay - x.allDay) || x.s - y.s);
   const rows = ev.map(e => `<li data-ev="${evKey(e)}"><span class="k">${e.allDay ? 'All day' : hhmm(e.s)}</span><span class="t">${sw(e)}${esc(e.title || '(no title)')}</span></li>`).join('');
   return `<section class="day${d === dn ? ' cur' : ''}${d === todayDn() ? ' td' : ''}${t.wd >= 5 ? ' we' : ''}" data-day="${d}">
-    <div class="dh">${link(d, `${WD[t.wd]} ${t.d}`)}${d === todayDn() ? '<span class="tag">Today</span>' : ''}${hol ? `<span class="hol">${esc(hol[0])}</span>` : ''}</div>
+    <div class="dh"><button class="lk" data-dn="${d}" data-lv="day"><span class="n">${t.d}</span>${WD[t.wd]}</button>${d === todayDn() ? '<span class="tag">Today</span>' : ''}${hol ? `<span class="hol">${esc(hol[0])}</span>` : ''}</div>
     ${rows ? `<ul>${rows}</ul>` : '<p class="none">No events</p>'}</section>`;
 }
 function fitLine(el, max, min) {      // one line, never wrapping: shrink the type until it fits
