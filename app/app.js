@@ -4,7 +4,7 @@
 // so years join seamlessly and spinning carries on into the past and future.
 const $ = id => document.getElementById(id);
 const SVGNS = 'http://www.w3.org/2000/svg';
-const R = { rim: 1000, dayIn: 900, weekIn: 800, monthIn: 560, seasonIn: 380 };
+const R = { rim: 1000, dayIn: 900, evIn: 800, monthIn: 560, seasonIn: 380 };
 const LEVELS = ['day', 'week', 'month', 'season', 'year'];
 const SPAN_DAYS = { day: 5, week: 8.6, month: 33, season: 96 };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -187,6 +187,7 @@ function addUnits(dn, lv, n) {
 
 // ---------------------------------------------------------------- events (iCloud via /api/events)
 // The wheel is public; calendars appear only for a signed-in person (Cloudflare Access).
+let spans = [];   // multi-day events, drawn as arcs in the ring inside the days
 let meError = '', events = {}, evStatus = '', calendars = [], account = null, evErrors = [];
 let lastSync = 0;
 const api = (path, opt = {}) => fetch(CFG.api + path, { credentials: 'same-origin', ...opt, headers: { 'X-Wheel': '1', ...(opt.body ? { 'Content-Type': 'application/json' } : {}), ...(opt.headers || {}) } });
@@ -221,6 +222,7 @@ function expandEvents() {
   if (expandedFor === y) return;
   expandedFor = y;
   const from = Date.UTC(y - 2, 0, 1), to = Date.UTC(y + 3, 0, 1), map = {};
+  spans = [];
   calendars = [];
   let n = 0;
   for (const [cid, c] of Object.entries(store.conns)) for (const cal of c.calendars || []) {
@@ -231,7 +233,9 @@ function expandEvents() {
       const s = Date.parse(e.start), en = Date.parse(e.end);
       const d0 = e.allDay ? Math.round(s / DAY) : (p => dnOf(p.year, p.month - 1, p.day))(localParts(s));
       const d1 = e.allDay ? Math.round(en / DAY) - 1 : (p => dnOf(p.year, p.month - 1, p.day))(localParts(Math.max(s, en - 1)));
-      for (let dn = d0; dn <= Math.max(d0, d1) && dn - d0 < 60; dn++) (map[dn] = map[dn] || []).push({ ...e, s, en, cal: id, color: cal.color });
+      const ev = { ...e, s, en, cal: id, color: cal.color };
+      for (let dn = d0; dn <= Math.max(d0, d1) && dn - d0 < 60; dn++) (map[dn] = map[dn] || []).push(ev);
+      if (d1 > d0) spans.push({ d0, d1: Math.min(d1, d0 + 365), ev });
       n++;
     }
   }
@@ -340,7 +344,20 @@ function build() {
   built = key;
   const m0 = cm - 6, from = dnOf(Math.floor(m0 / 12), m0 % 12, 1), to = dnOf(Math.floor((m0 + 12) / 12), (m0 + 12) % 12, 1);
   const A = dn => angT(turnOf(dn));
-  const out = [], wk = [], hol = [], tick = [], tickL = [], dlab = [], wl = [];
+  const out = [], wk = [], hol = [], tick = [], tickL = [], dlab = [];
+  // multi-day events: arcs in lanes between the days and the months, first-come lanes, at most 3
+  const vis = spans.filter(x => x.d1 >= from && x.d0 < to && !set.hiddenCals.includes(x.ev.cal)).sort((a, b) => a.d0 - b.d0 || b.d1 - a.d1);
+  const spanSet = new Set(vis.map(x => x.ev)), laneEnd = [], arcs = [];
+  for (const x of vis) {
+    let i = laneEnd.findIndex(e => e < x.d0); if (i < 0) { if (laneEnd.length >= 3) continue; i = laneEnd.length; }
+    laneEnd[i] = x.d1;
+    const r = 878 - i * 30, pad = 14 / r * 180 / Math.PI;
+    let a0 = A(x.d0), a1 = A(x.d1 + 1); if (a1 < a0) [a0, a1] = [a1, a0];
+    if (a1 - a0 > 2 * pad) { a0 += pad; a1 -= pad; } else a0 = a1 = (a0 + a1) / 2;
+    arcs.push(`<path class="evspan" d="M${pt(r, a0)}A${r},${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${pt(r, a1)}" style="stroke:${esc(x.ev.color || 'var(--accent)')}"/>`);
+    const fit = Math.floor((r * rad(a1 - a0) + 16) / 8.5);
+    if (fit >= 2) { const t = x.ev.title || ''; dlab.push(label(t.length > fit ? t.slice(0, fit - 1) + '…' : t, r, (a0 + a1) / 2, 'evlab')); }
+  }
   for (let dn = from; dn < to; dn++) {
     const t = ymd(dn), a0 = A(dn), a1 = A(dn + 1), am = (a0 + a1) / 2;
     if (set.weekend && t.wd >= 5) wk.push(sector(R.dayIn, R.rim, a0, a1));
@@ -349,25 +366,20 @@ function build() {
     if (t.d !== 1) (dn === weekStartDn(dn) ? tickL : tick).push(radial(R.rim - (dn === weekStartDn(dn) ? 40 : 22), R.rim, a0));
     const cls = (t.wd >= 5 ? ' we' : '') + (h ? ' hol' : '') + (dn === todayDn() ? ' today' : '');
     dlab.push(label(t.d, 948, am, 'dnum' + cls), label('MTWTFSS'[t.wd], 916, am, 'dwd' + cls));
-    if (dn === weekStartDn(dn)) {
-      wl.push(radial(R.weekIn, R.dayIn, a0));
-      const w = weekNo(dn);
-      dlab.push(label('W' + w.n, 850, A(dn + 3.5), 'wlab'));
-    }
-    const ev = eventsOn(dn);
+    const ev = eventsOn(dn).filter(e => !spanSet.has(e));
     ev.slice(0, 3).forEach((e, i) => {
       const [x, y] = dir(a0 + (a1 - a0) * (i + 1) / 4).map(v => f1(v * 906));
       out.push(`<circle class="evdot" cx="${x}" cy="${y}" r="3" style="fill:${esc(e.color || 'var(--accent)')}"/>`);
     });
   }
   out.unshift(`<path class="wkend" d="${wk.join('')}"/><path class="holfill" d="${hol.join('')}"/>`);
-  out.push(`<path class="tick" d="${tick.join('')}"/><path class="tick mon" d="${tickL.join('')}"/><path class="wline" d="${wl.join('')}"/>`);
+  out.push(`<path class="tick" d="${tick.join('')}"/><path class="tick mon" d="${tickL.join('')}"/>${arcs.join('')}`);
   // months
   const ml = [], big = [];
   for (let k = 0; k < 12; k++) {
     const mm = m0 + k, y = Math.floor(mm / 12), m = mm % 12, s = dnOf(y, m, 1), e = dnOf(y, m + 1, 1);
     const isCur = mm === cm;
-    if (m % 2 || isCur) out.push(`<path class="mseg${isCur ? ' cur' : ''}" d="${sector(R.monthIn, R.weekIn, A(s), A(e))}"/>`);
+    if (m % 2 || isCur) out.push(`<path class="mseg${isCur ? ' cur' : ''}" d="${sector(R.monthIn, R.evIn, A(s), A(e))}"/>`);
     ml.push(radial(R.monthIn, R.rim, A(s)));
     big.push(label(m === 0 ? `January ${y}` : MONTHS[m], 680, (A(s) + A(e)) / 2, 'mlab' + (isCur ? ' cur' : '')));
     if (m === 0) out.push(`<path class="ystart" d="${radial(R.seasonIn, R.rim + 30, A(s))}"/>`);
