@@ -106,9 +106,9 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 .grid button.ev::after{content:'';position:absolute;left:50%;bottom:4px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--accent)}
 .mgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:10px}
 .mgrid .lk{padding:6px 0;border:1px solid var(--line)!important;border-radius:8px!important;text-align:center}
-#settings{position:absolute;z-index:6;inset:0;background:var(--bg);overflow:auto;padding:calc(env(safe-area-inset-top) + 12px) 18px calc(env(safe-area-inset-bottom) + 24px);transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+#settings{position:absolute;z-index:6;inset:0;background:var(--bg);overflow:auto;padding:0 18px calc(env(safe-area-inset-bottom) + 24px);transition:transform .3s cubic-bezier(.2,.8,.2,1)}
 #settings.hidden{transform:translateX(-105%)}
-#settings .sbar{display:flex;align-items:center;justify-content:space-between}
+#settings .sbar{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:2;background:var(--bg);margin:0 -18px;padding:calc(env(safe-area-inset-top) + 12px) 18px 10px;border-bottom:1px solid var(--line)}
 #settings h2{margin:0;font-size:28px;font-weight:500}
 #settings h3{font-size:13px;font-weight:600;color:var(--soft);margin:22px 0 4px}
 #settings .row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:50px;border-bottom:1px solid var(--line);font-size:16px}
@@ -140,7 +140,8 @@ body.wide #panel:not(.hidden)~#more,body.wide #more.on{right:calc(min(420px,32vw
 body.wide #today{left:24px;bottom:24px}
 body.wide #gear{left:24px;top:20px}
 body.wide #top{font-size:19px;top:30px}
-body.wide #settings{inset:auto;left:50%;top:50%;width:min(560px,92vw);max-height:86vh;transform:translate(-50%,-50%);border-radius:22px;border:1px solid var(--line);box-shadow:0 20px 60px rgba(0,0,0,.25);padding:24px 28px}
+body.wide #settings{inset:auto;left:50%;top:50%;width:min(560px,92vw);max-height:86vh;transform:translate(-50%,-50%);border-radius:22px;border:1px solid var(--line);box-shadow:0 20px 60px rgba(0,0,0,.25);padding:0 28px 24px}
+body.wide #settings .sbar{margin:0 -28px;padding:20px 28px 12px}
 body.wide #settings.hidden{transform:translate(-50%,-46%);opacity:0;pointer-events:none}
 body.wide #scrim{position:absolute;inset:0;z-index:5;background:rgba(0,0,0,.18)}
 #hint{display:none}
