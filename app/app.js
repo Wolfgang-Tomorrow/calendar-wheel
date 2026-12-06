@@ -427,6 +427,32 @@ function render() {
   const dr = Math.min(8, 4 / st.k);
   if (Math.abs(dr - dotR) > dotR * .08) { dotR = dr; for (const d of dots) d.setAttribute('r', (d.classList.contains('moon') ? 1.25 : 1) * dr); }
   paintHub(cy);
+  shapePanel(cx, cy);
+}
+// Phone: the open panel runs from the very top of the screen (over the gear and the date readout)
+// down to just above the season ring, its bottom edge curving with the ring. When the ring is too
+// small to hold it (season and year zoom), it falls back to a plain card.
+let panelShape = '';
+function shapePanel(cx, cy) {
+  const p = $('panel');
+  if (isWide() || p.classList.contains('hidden')) { if (panelShape) { p.removeAttribute('style'); p.classList.remove('arc'); panelShape = ''; } return; }
+  const top = p.offsetTop, left = 10, w = view.W - 20, r = R.seasonIn * st.k - 8;
+  const sag = r > w / 2 ? r - Math.sqrt(r * r - (w / 2) ** 2) : Infinity;   // how far the curve rises at the edges
+  const bottom = cy + r, h = bottom - top;
+  let key;
+  if (sag < 120 && h > 260 && h < view.H - 90) {
+    key = `arc ${Math.round(h)} ${Math.round(r)} ${Math.round(cx)} ${Math.round(cy)}`;
+    if (key !== panelShape) {
+      p.classList.add('arc');
+      p.style.height = h + 'px'; p.style.maxHeight = 'none';
+      p.style.clipPath = `circle(${r.toFixed(1)}px at ${(cx - left).toFixed(1)}px ${(cy - top).toFixed(1)}px)`;
+      p.style.paddingBottom = (sag + 14).toFixed(0) + 'px';
+    }
+  } else {
+    key = 'card';
+    if (key !== panelShape) { p.classList.remove('arc'); p.style.height = ''; p.style.maxHeight = ''; p.style.clipPath = ''; p.style.paddingBottom = ''; }
+  }
+  if (key !== panelShape) { panelShape = key; if (pBase !== null) paintPanel(); }
 }
 const draw = () => { if (!queued) { queued = true; requestAnimationFrame(render); } };
 
@@ -449,7 +475,7 @@ function paintHub(cy) {
   $('h5').textContent = holOf(dn) ? holOf(dn)[0] : '';   // only a holiday name, never month or season
   const top = $('top');
   top.textContent = `${fmt(dn, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}${level !== 'day' && level !== 'year' ? '  ·  ' + unitName(level, dn) : ''}`;
-  top.classList.toggle('show', cy < 70);
+  top.classList.toggle('show', cy < 70 && (isWide() || $('panel').classList.contains('hidden')));   // the phone panel shows the date itself
   paintPanel();
 }
 
@@ -628,6 +654,7 @@ function showPanel(on) {
   p.classList.toggle('hidden', !open); $('more').classList.toggle('on', open);
   $('more').setAttribute('aria-expanded', open);
   if (open) paintPanel();
+  hubKey = ''; draw();
   if (isWide()) relayout();
 }
 

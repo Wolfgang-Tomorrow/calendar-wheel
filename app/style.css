@@ -61,7 +61,8 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #today{bottom:calc(env(safe-area-inset-bottom) + 12px);left:14px}
 #more{bottom:calc(env(safe-area-inset-bottom) + 12px);right:14px}
 #more svg{transition:transform .25s}#more.on svg{transform:rotate(45deg)}#more.on{color:var(--accent)}
-#panel{position:absolute;z-index:3;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 68px);max-height:min(52%,460px);overflow:hidden;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 16px;box-shadow:0 8px 30px rgba(0,0,0,.12);touch-action:none;transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .2s;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+#panel{position:absolute;z-index:5;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 8px);max-height:min(52%,460px);overflow:hidden;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 16px;box-shadow:0 8px 30px rgba(0,0,0,.12);touch-action:none;transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .2s;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+#panel.arc{border-radius:18px 18px 0 0;box-shadow:none}
 #panel.hidden{transform:translateY(-12px);opacity:0;pointer-events:none}
 #panel h2{margin:0;font-size:22px;font-weight:500;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
 #panel .sub{margin:3px 0 10px;color:var(--soft);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
@@ -127,7 +128,8 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 /* ---- wide screens: Mac full screen, iPad landscape */
 body.wide #stage{cursor:grab}body.wide #stage:active{cursor:grabbing}
 body.wide #panel{left:auto;right:16px;top:16px;bottom:16px;width:min(420px,32vw);max-height:none;padding:22px 24px;border-radius:22px;transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .2s}
-body.wide #panel.hidden{transform:translateX(24px)}
+body.wide #panel.arc{border-radius:18px 18px 0 0;box-shadow:none}
+#panel.hidden{transform:translateX(24px)}
 body.wide #panel h2{font-size:28px}
 body.wide #panel .sub,body.wide #panel dl,body.wide #panel li{font-size:16px}
 body.wide #panel .grid button{height:44px;font-size:16px}
