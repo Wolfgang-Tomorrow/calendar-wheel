@@ -170,7 +170,7 @@ async function loadAccount() {
     const r = await api('/me');
     const j = await r.json().catch(() => null);
     account = r.ok && j && j.signedIn ? j : null;
-    meError = !r.ok && r.status !== 401 && j && j.error ? j.error : '';
+    meError = !r.ok && j && j.error ? j.error : '';
   } catch (e) { account = null; meError = ''; }   // not signed in: Access redirects, which fetch can't follow
   if (!account) { events = {}; calendars = []; built = null; draw(); }
   else await loadStore();      // show what the phone already has, before any network sync

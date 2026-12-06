@@ -23,7 +23,7 @@ async function teamKeys(team) {
   return certs.keys;
 }
 
-function tokenFrom(request) {
+export function tokenFrom(request) {
   const h = request.headers.get('Cf-Access-Jwt-Assertion');
   if (h) return h;
   const m = (request.headers.get('Cookie') || '').match(/(?:^|;\s*)CF_Authorization=([^;]+)/);
