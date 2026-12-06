@@ -5,7 +5,8 @@
 const $ = id => document.getElementById(id);
 const SVGNS = 'http://www.w3.org/2000/svg';
 // outside in: multi-day events (dayOut..rim), days, months, seasons, hub
-const R = { rim: 975, dayOut: 900, dayIn: 852, monthIn: 759, seasonIn: 579 };
+const R = { rim: 975, dayOut: 900, dayIn: 852, monthIn: 759, seasonIn: 669 };
+const SEASON_LR = 714;   // season label radius (middle of the season ring)
 // Zoom levels, closest first; each shows roughly twice the days of the one before.
 // The phone leaves out the closest one (too close on a small screen).
 const ALL_LEVELS = ['day', 'week', 'fortnight', 'month', 'twomonths', 'season', 'year'];
@@ -403,15 +404,24 @@ function build() {
   // seasons
   const T0 = turnOf(from), T1 = turnOf(to), sl = [];
   const sb = seasonBounds(2000 + Math.floor((T0 + T1) / 2));
+  const pieces = [];
   for (let i = 0; i < sb.length - 1; i++) {
     const a = Math.max(T0, sb[i].T), b = Math.min(T1, sb[i + 1].T);
     if (b <= a) continue;
     const sc = sb[i].name.toLowerCase() + (sb[i].T === curSeasonT ? ' cur' : '');
     out.unshift(`<path class="sfill s-${sc}" d="${sector(R.seasonIn, R.monthIn, angT(a), angT(b))}"/>`);
     if (sb[i].T > T0) sl.push(radial(R.seasonIn, R.monthIn, angT(sb[i].T)));
-    if ((b - a) * 365 > 25) big.push(label(sb[i].name, 669, angT((a + b) / 2), 'slab' + (sb[i].T === curSeasonT ? ' cur' : ''))
-      .replace('<text ', `<text data-s0="${f1(Math.min(angT(a), angT(b)))}" data-s1="${f1(Math.max(angT(a), angT(b)))}" `));
+    pieces.push({ a, b, name: sb[i].name, cur: sb[i].T === curSeasonT });
   }
+  // The window is one full turn, so the season cut by its far seam shows as two pieces side by side
+  // (this year's tail and next year's head): join them so the name is shown only once.
+  if (pieces.length > 1 && pieces[0].name === pieces[pieces.length - 1].name) {
+    const f = pieces.shift(), l = pieces[pieces.length - 1];
+    l.b += f.b - f.a; l.cur = l.cur || f.cur;
+  }
+  for (const { a, b, name, cur } of pieces) if ((b - a) * 365 > 25)
+    big.push(label(name, SEASON_LR, angT((a + b) / 2), 'slab' + (cur ? ' cur' : ''))
+      .replace('<text ', `<text data-s0="${f1(Math.min(angT(a), angT(b)))}" data-s1="${f1(Math.max(angT(a), angT(b)))}" `));
   out.push(`<path class="sline" d="${sl.join('')}"/>`);
   // moon
   if (set.moon) for (const p of phasesBetween(from, to)) if (p.q % 2 === 0) {
@@ -421,7 +431,7 @@ function build() {
   out.push(`<g class="dl">${dlab.join('')}</g><g class="bl">${big.join('')}</g>`);
   WIN.innerHTML = out.join('');
   labels = [...WIN.querySelectorAll('text[data-r]')].map(el => ({ el, r: +el.dataset.r, x: el.getAttribute('x'), y: el.getAttribute('y'), f: false,
-    s0: el.dataset.s0 === undefined ? null : +el.dataset.s0, s1: +el.dataset.s1, mid: +el.dataset.r, hw: el.textContent.length * 13 / 669 * 180 / Math.PI }));
+    s0: el.dataset.s0 === undefined ? null : +el.dataset.s0, s1: +el.dataset.s1, mid: +el.dataset.r, hw: el.textContent.length * 10.5 / SEASON_LR * 180 / Math.PI }));
   dots = [...WIN.querySelectorAll('.moon')];
   dotR = 0; lodKey = '';
 }
@@ -440,7 +450,7 @@ function render() {
   // Season names stay in the middle of their slice while the whole slice is on screen. When part of
   // it is off screen they slide to stay in the part you can see, and once the slice leaves the screen
   // the name rides out with it at its edge (never blinking back to the middle).
-  const SR = 669 * st.k, cur = -st.th, m = 14;
+  const SR = SEASON_LR * st.k, cur = -st.th, m = 14;
   const covered = panelArc && SR < panelArc.r;          // the phone panel hides the season ring
   const onScreen = a => { const t = rad(a + st.th), x = cx - SR * Math.sin(t), y = cy + SR * Math.cos(t); return !covered && x > m && x < view.W - m && y > m && y < view.H - m; };
   for (const L of labels) if (L.s0 !== null) {
@@ -461,7 +471,7 @@ function render() {
       else a = e0 <= e1 ? Math.min(e1, Math.max(e0, best ? (best.lo + best.hi) / 2 : cur)) : L.mid;
     }
     if (Math.abs(a - L.r) > .05) {
-      const [x, y] = dir(a).map(v => f1(v * 669));
+      const [x, y] = dir(a).map(v => f1(v * SEASON_LR));
       L.r = a; L.x = x; L.y = y; L.f = null;
       L.el.setAttribute('x', x); L.el.setAttribute('y', y);
     }

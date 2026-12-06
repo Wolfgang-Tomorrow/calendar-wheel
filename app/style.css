@@ -12,7 +12,7 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #stage{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
 #stage path,#stage circle{vector-effect:non-scaling-stroke}
 #stage text{text-anchor:middle;dominant-baseline:central;fill:var(--ink)}
-.rim{fill:none;stroke:var(--ink);stroke-width:1.6}
+
 .ring circle{fill:none;stroke:var(--ink);stroke-width:.8}
 .tick{fill:none;stroke:var(--ink);stroke-width:.6}.tick.mon{stroke-width:1.1}
 .mline{fill:none;stroke:var(--ink);stroke-width:1.3}
@@ -41,7 +41,7 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #stage .evlab{font-size:13px;font-weight:500;fill:#fff}
 #stage .evspan{fill:none;stroke-width:18;stroke-linecap:round;opacity:.9;vector-effect:none}
 #stage .mlab{font-size:34px;font-weight:300;letter-spacing:.02em}
-#stage .slab{font-size:44px;font-weight:300;font-style:italic}
+#stage .slab{font-size:36px;font-weight:300;font-style:italic}
 .dnum,.dwd,.evlab{display:none}
 #stage.zd .dnum,#stage.zw .dwd,#stage.zd .evlab{display:inline}
 #stage .hw{font-size:44px;fill:var(--soft)}
