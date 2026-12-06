@@ -42,7 +42,7 @@ export async function save(env, email, data) {
 // What the page may see about a connection: never the password or full link
 export function publicView(c) {
   return {
-    id: c.id, type: c.type, label: c.label,
+    id: c.id, type: c.type, source: c.source || null, label: c.label,
     detail: c.type === 'caldav' ? c.username : (() => { try { return new URL(c.url).host; } catch { return 'link'; } })(),
   };
 }

@@ -72,7 +72,8 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #top.show{opacity:1}
 .round{position:absolute;z-index:4;width:50px;height:50px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--ink);display:grid;place-items:center;padding:0;box-shadow:0 2px 10px rgba(0,0,0,.08);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .round svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
-.round:focus-visible,#panel button:focus-visible,#settings :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.round:focus-visible,#panel button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#settings :focus-visible{outline:2px solid var(--ok);outline-offset:2px}
 #gear{top:calc(env(safe-area-inset-top) + 10px);left:12px}
 #today{bottom:calc(env(safe-area-inset-bottom) + 12px);left:14px}
 #more{bottom:calc(env(safe-area-inset-bottom) + 12px);right:14px}
@@ -128,8 +129,15 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #settings h2{margin:0;font-size:28px;font-weight:500}
 #settings h3{font-size:13px;font-weight:600;color:var(--soft);margin:22px 0 4px}
 #settings .row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:50px;border-bottom:1px solid var(--line);font-size:16px}
-#settings select{font:inherit;font-size:16px;color:var(--ink);background:transparent;border:0;text-align:right;max-width:58%}
-#settings input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
+#settings{--ok-soft:#b9e2b0;--ok:#1fbf4a}
+:root[data-mode=dark] #settings{--ok-soft:#3d6b44;--ok:#2fd75a}
+/* choices you can change wear a light green ring; a chosen or open one a thicker bright green ring */
+#settings select{font:inherit;font-size:16px;color:var(--ink);background:transparent;border:1.5px solid var(--ok-soft);border-radius:10px;padding:6px 10px;text-align:right;max-width:58%;outline:none;transition:border-color .15s,box-shadow .15s}
+#settings select:focus,#settings select:hover{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok)}
+#settings input[type=checkbox]{-webkit-appearance:none;appearance:none;width:24px;height:24px;margin:0;border-radius:7px;border:1.5px solid var(--ok-soft);background:transparent;display:grid;place-items:center;cursor:pointer;transition:border-color .15s,border-width .15s}
+#settings input[type=checkbox]::after{content:'';width:6px;height:11px;border:solid var(--ok);border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-1px,-1px);opacity:0}
+#settings input[type=checkbox]:checked{border:3px solid var(--ok)}
+#settings input[type=checkbox]:checked::after{opacity:1}
 #settings .x{width:44px;height:44px;border-radius:22px;border:1px solid var(--line);background:transparent;color:var(--ink);font-size:18px}
 #settings .status{color:var(--soft);font-size:14px;margin:6px 0}
 #settings .wide{margin-top:16px;width:100%;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit}
@@ -138,7 +146,8 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #settings a{color:var(--accent)}
 #settings small{color:var(--soft);font-size:13px;margin-left:4px}
 #settings .mini{min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--line);background:transparent;color:var(--accent);font:inherit;font-size:14px}
-#settings input:not([type=checkbox]){font:inherit;font-size:16px;color:var(--ink);background:transparent;border:0;text-align:right;width:58%}
+#settings input:not([type=checkbox]){font:inherit;font-size:16px;color:var(--ink);background:transparent;border:1.5px solid var(--ok-soft);border-radius:10px;padding:6px 10px;text-align:right;width:58%;outline:none}
+#settings input:not([type=checkbox]):focus{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok)}
 #settings .add{margin-top:8px}#settings summary{min-height:44px;display:flex;align-items:center;color:var(--accent);cursor:pointer}
 #settings .err{color:var(--accent)}
 @media (prefers-reduced-motion:reduce){#panel,#settings,#more svg{transition:none}}
@@ -1336,24 +1345,26 @@ function paintAccount() {
       <p class="status"><a href="${CFG.api}/logout">Sign out</a> (if a sign-in is still active)</p>`;
     return;
   }
-  const list = account.connections.map(c => `<div class="row"><span>${esc(c.label)} <small>${c.type === 'caldav' ? 'iCloud' : 'iCal link'} · ${esc(c.detail)}</small></span><button class="mini" data-del="${esc(c.id)}">Remove</button></div>`).join('');
+  const list = account.connections.map(c => `<div class="row"><span>${esc(c.label)} <small>${c.type === 'caldav' ? 'iCloud' : c.source === 'google' ? 'Google' : 'iCal link'} · ${esc(c.detail)}</small></span><button class="mini" data-del="${esc(c.id)}">Remove</button></div>`).join('');
   el.innerHTML = `<p class="status">Signed in as ${esc(account.email)}</p>
     ${list}
     <details class="add"><summary>Add a calendar</summary>
-      <label class="row"><span>Type</span><select id="ctype"><option value="caldav">iCloud account</option><option value="ics">iCal link (.ics / webcal)</option></select></label>
+      <label class="row"><span>Type</span><select id="ctype"><option value="caldav">iCloud account</option><option value="google">Google Calendar</option><option value="ics">iCal link (.ics / webcal)</option></select></label>
       <label class="row"><span>Name</span><input id="clabel" placeholder="Home" maxlength="60"></label>
       <div id="f-caldav"><label class="row"><span>Apple ID</span><input id="cuser" type="email" autocomplete="off" placeholder="you@icloud.com"></label>
         <label class="row"><span>App-specific password</span><input id="cpass" type="password" autocomplete="new-password" placeholder="xxxx-xxxx-xxxx-xxxx"></label>
         <p class="status">Make one at account.apple.com › Sign-In and Security › App-Specific Passwords. Never use your normal Apple password. It is stored encrypted and only used to read your calendars.</p></div>
       <div id="f-ics" hidden><label class="row"><span>Link</span><input id="curl" type="url" placeholder="webcal://…"></label></div>
+      <div id="f-google" hidden><label class="row"><span>Secret address</span><input id="gurl" type="url" autocomplete="off" placeholder="https://calendar.google.com/calendar/ical/…"></label>
+        <p class="status">On a computer, open calendar.google.com › ⚙ Settings › pick the calendar under "Settings for my calendars" › Integrate calendar › copy "Secret address in iCal format". Add each calendar you want separately. Keep the address private: anyone with it can read that calendar. It is stored encrypted. Google can take a few hours to update this feed.</p></div>
       <p class="status err" id="cerr"></p><button class="wide" id="cadd">Connect</button></details>
     <p class="status" id="evstatus">${esc(evStatus)}</p><button class="wide" id="syncnow">Refresh now</button>
     <a class="wide btn" href="${CFG.api}/logout">Sign out</a>`;
   $('syncnow').onclick = () => syncEvents(true);
-  $('ctype').onchange = () => { $('f-caldav').hidden = $('ctype').value !== 'caldav'; $('f-ics').hidden = $('ctype').value !== 'ics'; };
+  $('ctype').onchange = () => { for (const t of ['caldav', 'ics', 'google']) $('f-' + t).hidden = $('ctype').value !== t; };
   $('cadd').onclick = async () => {
     const type = $('ctype').value, body = { type, label: $('clabel').value };
-    if (type === 'caldav') { body.username = $('cuser').value; body.password = $('cpass').value; } else body.url = $('curl').value;
+    if (type === 'caldav') { body.username = $('cuser').value; body.password = $('cpass').value; } else body.url = (type === 'google' ? $('gurl') : $('curl')).value;
     $('cadd').disabled = true; $('cerr').textContent = 'Checking…';
     try {
       const r = await api('/connections', { method: 'POST', body: JSON.stringify(body) }), j = await r.json();

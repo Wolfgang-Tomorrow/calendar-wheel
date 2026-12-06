@@ -871,24 +871,26 @@ function paintAccount() {
       <p class="status"><a href="${CFG.api}/logout">Sign out</a> (if a sign-in is still active)</p>`;
     return;
   }
-  const list = account.connections.map(c => `<div class="row"><span>${esc(c.label)} <small>${c.type === 'caldav' ? 'iCloud' : 'iCal link'} · ${esc(c.detail)}</small></span><button class="mini" data-del="${esc(c.id)}">Remove</button></div>`).join('');
+  const list = account.connections.map(c => `<div class="row"><span>${esc(c.label)} <small>${c.type === 'caldav' ? 'iCloud' : c.source === 'google' ? 'Google' : 'iCal link'} · ${esc(c.detail)}</small></span><button class="mini" data-del="${esc(c.id)}">Remove</button></div>`).join('');
   el.innerHTML = `<p class="status">Signed in as ${esc(account.email)}</p>
     ${list}
     <details class="add"><summary>Add a calendar</summary>
-      <label class="row"><span>Type</span><select id="ctype"><option value="caldav">iCloud account</option><option value="ics">iCal link (.ics / webcal)</option></select></label>
+      <label class="row"><span>Type</span><select id="ctype"><option value="caldav">iCloud account</option><option value="google">Google Calendar</option><option value="ics">iCal link (.ics / webcal)</option></select></label>
       <label class="row"><span>Name</span><input id="clabel" placeholder="Home" maxlength="60"></label>
       <div id="f-caldav"><label class="row"><span>Apple ID</span><input id="cuser" type="email" autocomplete="off" placeholder="you@icloud.com"></label>
         <label class="row"><span>App-specific password</span><input id="cpass" type="password" autocomplete="new-password" placeholder="xxxx-xxxx-xxxx-xxxx"></label>
         <p class="status">Make one at account.apple.com › Sign-In and Security › App-Specific Passwords. Never use your normal Apple password. It is stored encrypted and only used to read your calendars.</p></div>
       <div id="f-ics" hidden><label class="row"><span>Link</span><input id="curl" type="url" placeholder="webcal://…"></label></div>
+      <div id="f-google" hidden><label class="row"><span>Secret address</span><input id="gurl" type="url" autocomplete="off" placeholder="https://calendar.google.com/calendar/ical/…"></label>
+        <p class="status">On a computer, open calendar.google.com › ⚙ Settings › pick the calendar under "Settings for my calendars" › Integrate calendar › copy "Secret address in iCal format". Add each calendar you want separately. Keep the address private: anyone with it can read that calendar. It is stored encrypted. Google can take a few hours to update this feed.</p></div>
       <p class="status err" id="cerr"></p><button class="wide" id="cadd">Connect</button></details>
     <p class="status" id="evstatus">${esc(evStatus)}</p><button class="wide" id="syncnow">Refresh now</button>
     <a class="wide btn" href="${CFG.api}/logout">Sign out</a>`;
   $('syncnow').onclick = () => syncEvents(true);
-  $('ctype').onchange = () => { $('f-caldav').hidden = $('ctype').value !== 'caldav'; $('f-ics').hidden = $('ctype').value !== 'ics'; };
+  $('ctype').onchange = () => { for (const t of ['caldav', 'ics', 'google']) $('f-' + t).hidden = $('ctype').value !== t; };
   $('cadd').onclick = async () => {
     const type = $('ctype').value, body = { type, label: $('clabel').value };
-    if (type === 'caldav') { body.username = $('cuser').value; body.password = $('cpass').value; } else body.url = $('curl').value;
+    if (type === 'caldav') { body.username = $('cuser').value; body.password = $('cpass').value; } else body.url = (type === 'google' ? $('gurl') : $('curl')).value;
     $('cadd').disabled = true; $('cerr').textContent = 'Checking…';
     try {
       const r = await api('/connections', { method: 'POST', body: JSON.stringify(body) }), j = await r.json();

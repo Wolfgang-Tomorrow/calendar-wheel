@@ -82,7 +82,7 @@ as above, output directory `site`, KV binding `CONNECTIONS`.
   the server.
 
 ## API (functions/)
-`GET /api/me` · `POST /api/connections` · `DELETE /api/connections/:id` · `POST /api/sync` ·
+`GET /api/me` · `POST /api/connections` (iCloud, Google secret iCal address, or any iCal link) · `DELETE /api/connections/:id` · `POST /api/sync` ·
 `GET /api/login` · `GET /api/logout`.
 Public, no sign-in: `GET /tides?port=21&start=YYYY-MM-DD` (one week of official tide times, cached a week).
 `functions/_lib/ics.js` reads iCalendar data and expands repeating events (RRULE, EXDATE, moved instances);
