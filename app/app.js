@@ -495,7 +495,7 @@ function render() {
 let panelShape = '', panelArc = null, panelCap = null;
 function shapePanel(cx, cy) {
   const p = $('panel');
-  if (isWide()) { if (panelShape) { p.removeAttribute('style'); panelShape = ''; panelArc = panelCap = null; panelFade(); } return; }
+  if (isWide()) { if (panelShape) { p.removeAttribute('style'); p.classList.remove('oblong'); panelShape = ''; panelArc = panelCap = null; panelFade(); } return; }
   const W = view.W, H = view.H, safe = $('safe').getBoundingClientRect().height;
   const rimR = R.rim * st.k, gap = 10;
   let r = 0;
@@ -505,7 +505,7 @@ function shapePanel(cx, cy) {
     const rr = ring * st.k - 8, bottom = cy + rr;
     if (rr > 110 && bottom > H * .34 && bottom < H - 120) { r = rr; break; }
   }
-  let key, css;
+  let key, css, oblong = false;
   if (panelCap) {
     const { r: rg } = panelCap;
     let hp, path;
@@ -516,16 +516,22 @@ function shapePanel(cx, cy) {
   } else if (r) {
     panelArc = { cx, cy, r };
     // where the header fits inside the circle: the circle's chord must be as wide as the header
-    const hw = Math.min(W - 36, 340), top0 = cy - r, d = r - Math.sqrt(Math.max(0, r * r - (hw / 2) ** 2));
-    const ptop = Math.max(safe + 10, top0 + d + 6), side = Math.max(18, (W - Math.min(W, 2 * r)) / 2 + 12);
-    key = `bowl ${Math.round(cy + r)} ${Math.round(r)} ${Math.round(cx)} ${Math.round(ptop)}`;
+    const top0 = cy - r, dip = hw => r - Math.sqrt(Math.max(0, r * r - (hw / 2) ** 2));
+    // oblong: when the arch is tight, the header goes on two lines that fill it ("Week n" alone at
+    // the top, then month, season and year), if that lets it start clearly higher
+    const one = Math.max(safe + 10, top0 + dip(Math.min(W - 36, 340)) + 6);
+    const two = Math.max(safe + 10, top0 + dip(112) + 4, top0 + dip(Math.min(2 * r - 24, 290)) + 6 - 27);
+    oblong = one - two > 24;
+    const ptop = oblong ? two : one;
+    const side = Math.max(18, (W - Math.min(W, 2 * r)) / 2 + 12);
+    key = `bowl ${Math.round(cy + r)} ${Math.round(r)} ${Math.round(cx)} ${Math.round(ptop)}${oblong ? ' o' : ''}`;
     css = { height: (cy + r) + 'px', maxHeight: 'none', clipPath: `circle(${r.toFixed(1)}px at ${cx.toFixed(1)}px ${cy.toFixed(1)}px)`, padding: `${ptop.toFixed(0)}px ${side.toFixed(0)}px 0` };
   } else {
     key = 'card';
     css = { height: '', maxHeight: '', clipPath: '', padding: '' };
   }
   if (key !== panelShape) {
-    Object.assign(p.style, css);
+    Object.assign(p.style, css); p.classList.toggle('oblong', oblong);
     panelShape = key; if (pBase !== null) paintPanel(); else panelFade();
   }
 }
@@ -866,7 +872,7 @@ function paintPanel() {
   // fitted once per panel width to the longest date, so it doesn't change from day to day either.
   // Header: week, month, season, year in fixed columns (the day itself is in the list below)
   const hd = (wk, m, sn, y, dd) => `<span class="w">${dd ? link(dd, 'Week ' + wk, 'week') : 'Week ' + wk}</span><span class="m">${m}</span><span class="s">${dd ? link(dd, sn, 'season') : sn}</span><span class="y">${y}</span>`;
-  const fitKey = h2.clientWidth + (isWide() ? 'w' : 'n');
+  const fitKey = h2.clientWidth + (isWide() ? 'w' : 'n') + (p.classList.contains('oblong') ? 'o' : '');
   if (h2.dataset.fit !== fitKey) { h2.innerHTML = hd(53, 'September', 'Summer', 2026); fitLine(h2, isWide() ? 26 : 21, 14); h2.dataset.fit = fitKey; }
   h2.innerHTML = hd(w.n, MONTHS[ymd(dn).m], se.s.name, ymd(dn).y, dn);
   const len = Math.round(s.len);
