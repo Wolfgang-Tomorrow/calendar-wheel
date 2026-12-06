@@ -4,7 +4,7 @@
 // so years join seamlessly and spinning carries on into the past and future.
 const $ = id => document.getElementById(id);
 const SVGNS = 'http://www.w3.org/2000/svg';
-const R = { rim: 1000, dayIn: 940, evIn: 840, monthIn: 560, seasonIn: 380 };
+const R = { rim: 1000, dayIn: 940, evIn: 840, monthIn: 747, seasonIn: 567 };
 const LEVELS = ['day', 'week', 'month', 'season', 'year'];
 const SPAN_DAYS = { day: 5, week: 8.6, month: 33, season: 96 };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -381,7 +381,7 @@ function build() {
     const isCur = mm === cm;
     if (m % 2 || isCur) out.push(`<path class="mseg${isCur ? ' cur' : ''}" d="${sector(R.monthIn, R.evIn, A(s), A(e))}"/>`);
     ml.push(radial(R.monthIn, R.rim, A(s)));
-    big.push(label(m === 0 ? `January ${y}` : MONTHS[m], 700, (A(s) + A(e)) / 2, 'mlab' + (isCur ? ' cur' : '')));
+    big.push(label(m === 0 ? `January ${y}` : MONTHS[m], 794, (A(s) + A(e)) / 2, 'mlab' + (isCur ? ' cur' : '')));
     if (m === 0) out.push(`<path class="ystart" d="${radial(R.seasonIn, R.rim + 30, A(s))}"/>`);
   }
   out.push(`<path class="mline" d="${ml.join('')}"/>`);
@@ -394,7 +394,7 @@ function build() {
     const sc = sb[i].name.toLowerCase() + (sb[i].T === curSeasonT ? ' cur' : '');
     out.unshift(`<path class="sfill s-${sc}" d="${sector(R.seasonIn, R.monthIn, angT(a), angT(b))}"/>`);
     if (sb[i].T > T0) sl.push(radial(R.seasonIn, R.monthIn, angT(sb[i].T)));
-    if ((b - a) * 365 > 25) big.push(label(sb[i].name, 470, angT((a + b) / 2), 'slab' + (sb[i].T === curSeasonT ? ' cur' : '')));
+    if ((b - a) * 365 > 25) big.push(label(sb[i].name, 657, angT((a + b) / 2), 'slab' + (sb[i].T === curSeasonT ? ' cur' : '')));
   }
   out.push(`<path class="sline" d="${sl.join('')}"/>`);
   // moon
