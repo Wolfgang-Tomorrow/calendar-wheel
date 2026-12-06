@@ -411,7 +411,7 @@ function build() {
     const sc = sb[i].name.toLowerCase() + (sb[i].T === curSeasonT ? ' cur' : '');
     out.unshift(`<path class="sfill s-${sc}" d="${sector(R.seasonIn, R.monthIn, angT(a), angT(b))}"/>`);
     if (sb[i].T > T0) sl.push(radial(R.seasonIn, R.monthIn, angT(sb[i].T)));
-    pieces.push({ a, b, name: sb[i].name, cur: sb[i].T === curSeasonT });
+    pieces.push({ a, b, name: sb[i].name, cur: sb[i].T === curSeasonT, k: sb[i].T });
   }
   // The window is one full turn, so the season cut by its far seam shows as two pieces side by side
   // (this year's tail and next year's head): join them so the name is shown only once.
@@ -419,9 +419,9 @@ function build() {
     const f = pieces.shift(), l = pieces[pieces.length - 1];
     l.b += f.b - f.a; l.cur = l.cur || f.cur;
   }
-  for (const { a, b, name, cur } of pieces) if ((b - a) * 365 > 25)
+  for (const { a, b, name, cur, k } of pieces) if ((b - a) * 365 > 25)
     big.push(label(name, SEASON_LR, angT((a + b) / 2), 'slab' + (cur ? ' cur' : ''))
-      .replace('<text ', `<text data-s0="${f1(Math.min(angT(a), angT(b)))}" data-s1="${f1(Math.max(angT(a), angT(b)))}" `));
+      .replace('<text ', `<text data-k="${k}" data-s0=""${f1(Math.min(angT(a), angT(b)))}" data-s1="${f1(Math.max(angT(a), angT(b)))}" `));
   out.push(`<path class="sline" d="${sl.join('')}"/>`);
   // moon
   if (set.moon) for (const p of phasesBetween(from, to)) if (p.q % 2 === 0) {
@@ -432,10 +432,16 @@ function build() {
   WIN.innerHTML = out.join('');
   labels = [...WIN.querySelectorAll('text[data-r]')].map(el => ({ el, r: +el.dataset.r, x: el.getAttribute('x'), y: el.getAttribute('y'), f: false,
     s0: el.dataset.s0 === undefined ? null : +el.dataset.s0, s1: +el.dataset.s1, mid: +el.dataset.r, hw: el.textContent.length * 10.5 / SEASON_LR * 180 / Math.PI }));
+  // a rebuild keeps each season name where it was, so a name riding out with its slice doesn't jump
+  for (const L of labels) if (L.s0 !== null && seasonR.has(L.el.dataset.k)) {
+    const a = seasonR.get(L.el.dataset.k), [x, y] = dir(a).map(v => (v * SEASON_LR).toFixed(2));
+    L.r = a; L.x = x; L.y = y; L.el.setAttribute('x', x); L.el.setAttribute('y', y);
+  }
   dots = [...WIN.querySelectorAll('.moon')];
   dotR = 0; lodKey = '';
 }
 
+const seasonR = new Map();
 let labels = [], dots = [], dotR = 0, lodKey = '', queued = false, hubKey = '';
 function render() {
   queued = false;
@@ -464,9 +470,11 @@ function render() {
   // Season names stay in the middle of their slice while the whole slice is on screen. When part of
   // it is off screen they slide to stay in the part you can see, and once the slice leaves the screen
   // the name rides out with it at its edge (never blinking back to the middle).
+  shapePanel(cx, cy);                                   // first: the labels below avoid the panel's current shape
   const SR = SEASON_LR * st.k, cur = -st.th, m = 14;
   const covered = panelArc && SR < panelArc.r;          // the phone panel hides the season ring
   const onScreen = a => { const t = rad(a + st.th), x = cx - SR * Math.sin(t), y = cy + SR * Math.cos(t); return !covered && x > m && x < view.W - m && y > m && y < view.H - m; };
+  let more = false;
   for (const L of labels) if (L.s0 !== null) {
     const N = 48, step = (L.s1 - L.s0) / N, vis = [];
     for (let i = 0; i <= N; i++) vis.push(onScreen(L.s0 + i * step));
@@ -476,20 +484,33 @@ function render() {
       let best = null;
       for (let i = 0; i <= N; i++) if (vis[i]) {
         let j = i; while (j < N && vis[j + 1]) j++;
-        const lo = L.s0 + i * step, hi = L.s0 + j * step, d = cur < lo ? lo - cur : cur > hi ? cur - hi : 0;
+        // the exact edges of the visible stretch (between samples), so the name glides, not steps
+        const edge = (inA, outA) => { for (let k = 0; k < 14; k++) { const m2 = (inA + outA) / 2; if (onScreen(m2)) inA = m2; else outA = m2; } return inA; };
+        const lo = i > 0 ? edge(L.s0 + i * step, L.s0 + (i - 1) * step) : L.s0;
+        const hi = j < N ? edge(L.s0 + j * step, L.s0 + (j + 1) * step) : L.s1;
+        const d = L.r < lo ? lo - L.r : L.r > hi ? L.r - hi : 0;   // the stretch the name is on (or nearest)
         if (!best || d < best.d) best = { lo, hi, d };
         i = j;
       }
       const e0 = L.s0 + L.hw, e1 = L.s1 - L.hw;
-      if (best && best.hi - best.lo >= 2 * L.hw) a = Math.min(best.hi - L.hw, Math.max(best.lo + L.hw, L.mid));
+      // the whole slice has left the screen: ride out with it
+      const near = b => { const t = rad(b + st.th), x = cx - SR * Math.sin(t), y = cy + SR * Math.cos(t); return x > -60 && x < view.W + 60 && y > -60 && y < view.H + 60; };
+      if (!best && near(L.r) && !covered) a = L.r;
+      else if (best && best.hi - best.lo >= 2 * L.hw) a = Math.min(best.hi - L.hw, Math.max(best.lo + L.hw, L.mid));
       else a = e0 <= e1 ? Math.min(e1, Math.max(e0, best ? (best.lo + best.hi) / 2 : cur)) : L.mid;
     }
-    if (Math.abs(a - L.r) > .05) {
-      const [x, y] = dir(a).map(v => f1(v * SEASON_LR));
+    // never jump: a name that must move further (its stretch left the screen, another part of the
+    // slice is still in view) glides there at most 14 px a frame
+    const maxD = 14 / Math.max(SR, 1) * 180 / Math.PI;
+    if (Math.abs(a - L.r) > maxD && Number.isFinite(L.r)) { a = L.r + Math.sign(a - L.r) * maxD; more = true; }
+    if (Math.abs(a - L.r) > .005) {
+      const [x, y] = dir(a).map(v => (v * SEASON_LR).toFixed(2));
       L.r = a; L.x = x; L.y = y; L.f = null;
       L.el.setAttribute('x', x); L.el.setAttribute('y', y);
     }
+    seasonR.set(L.el.dataset.k, L.r);
   }
+  if (more) draw();
   for (const L of labels) {
     const flip = Math.abs(ndiff(L.r + st.th)) > 90;
     if (flip !== L.f) { L.f = flip; L.el.setAttribute('transform', `rotate(${L.r + (flip ? 180 : 0)} ${L.x} ${L.y})`); }
@@ -497,7 +518,6 @@ function render() {
   const dr = Math.min(8, 4 / st.k);
   if (Math.abs(dr - dotR) > dotR * .08) { dotR = dr; for (const d of dots) d.setAttribute('r', (d.classList.contains('moon') ? 1.25 : 1) * dr); }
   paintHub(cy);
-  shapePanel(cx, cy);
 }
 // Phone: the panel is always open. It starts at the very top edge and its lower edge is always a
 // curve married to the wheel:
@@ -633,6 +653,9 @@ function pivot() {
   const [cx, cy] = centre();
   return cy > 0 ? [cx, cy] : [view.W / 2, view.H * .45];
 }
+// the day list in the panel moves one row per day: scrolling it turns the wheel by that many days
+const rowPx = () => Math.max(36, ($('panel').querySelector('.day.cur') || {}).offsetHeight || 48);
+const turnDays = days => { st.th -= days * set.dir * 360 / 365.25; };
 const fingerAng = (x, y, p) => Math.atan2(-(x - p[0]), y - p[1]) * 180 / Math.PI;
 function onMove(e) {
   if (pts.has(e.pointerId)) pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -652,10 +675,14 @@ function onMove(e) {
   if (g.mode === 'tap' && Math.hypot(dx, dy) > 10) {
     g.mode = 'time';
     g.piv = pivot(); g.last = fingerAng(g.x0, g.y0, g.piv);
+    g.list = g.src.id === 'panel'; g.ly = g.y0;      // on the panel the drag scrolls the day list, like any list
   }
   if (g.mode === 'time') {
-    const a = fingerAng(x, y, g.piv), d = ndiff(a - g.last); g.last = a;
-    st.th += d * DAYS_PER_CIRCLE[level] / 365.25;
+    if (g.list) { const d = y - g.ly; g.ly = y; turnDays(-d / rowPx()); }   // finger up = later days
+    else {
+      const a = fingerAng(x, y, g.piv), d = ndiff(a - g.last); g.last = a;
+      st.th += d * DAYS_PER_CIRCLE[level] / 365.25;
+    }
     const now = performance.now();
     (g.hist = g.hist || []).push([now, st.th]);
     while (g.hist.length > 2 && now - g.hist[0][0] > 100) g.hist.shift();
@@ -736,7 +763,17 @@ S.addEventListener('wheel', e => {
     if (Math.abs(zAcc) >= 60) { zoomStep(zAcc > 0 ? 1 : -1); zAcc = 0; zLock = performance.now() + 380; }
   }
 }, { passive: false });
-$('panel').addEventListener('wheel', e => S.dispatchEvent(new WheelEvent('wheel', e)), { passive: true });
+// over the panel, scrolling up and down scrolls the day list (later days come up from below), like any
+// list; sideways scroll and pinch still go to the wheel
+$('panel').addEventListener('wheel', e => {
+  if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) { e.preventDefault(); return S.dispatchEvent(new WheelEvent('wheel', e)); }
+  e.preventDefault(); stop();
+  turnDays(e.deltaY * (e.deltaMode === 1 ? 16 : 1) / rowPx());
+  const dn = curDn();
+  if (dn !== selDn) { selDn = dn; hubKey = ''; }
+  draw();
+  clearTimeout(settle); settle = setTimeout(() => goTo(level, selDn, 180), 140);
+}, { passive: false });
 
 addEventListener('keydown', e => {
   if (e.target.closest('select,input')) return;
