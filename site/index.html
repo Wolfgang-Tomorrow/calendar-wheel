@@ -479,12 +479,12 @@ const SPAN_DAYS = { day: 5, week: 8.6, fortnight: 16, month: 33, twomonths: 60, 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WD = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const PLACES = {
-  lisbon: { name: 'Lisbon', lat: 38.7223, lon: -9.1393, tz: 'Europe/Lisbon' },
-  porto: { name: 'Porto', lat: 41.1579, lon: -8.6291, tz: 'Europe/Lisbon' },
-  tavira: { name: 'Tavira', lat: 37.1273, lon: -7.6506, tz: 'Europe/Lisbon' },
-  faro: { name: 'Faro', lat: 37.0194, lon: -7.9322, tz: 'Europe/Lisbon' },
-  funchal: { name: 'Funchal', lat: 32.6669, lon: -16.9241, tz: 'Atlantic/Madeira' },
-  pdelgada: { name: 'Ponta Delgada', lat: 37.7412, lon: -25.6756, tz: 'Atlantic/Azores' },
+  lisbon: { name: 'Lisbon', lat: 38.7223, lon: -9.1393, tz: 'Europe/Lisbon', tide: 152 },
+  porto: { name: 'Porto', lat: 41.1579, lon: -8.6291, tz: 'Europe/Lisbon', tide: 12 },
+  tavira: { name: 'Tavira', lat: 37.1273, lon: -7.6506, tz: 'Europe/Lisbon', tide: 21 },
+  faro: { name: 'Faro', lat: 37.0194, lon: -7.9322, tz: 'Europe/Lisbon', tide: 19 },
+  funchal: { name: 'Funchal', lat: 32.6669, lon: -16.9241, tz: 'Atlantic/Madeira', tide: 112 },
+  pdelgada: { name: 'Ponta Delgada', lat: 37.7412, lon: -25.6756, tz: 'Atlantic/Azores', tide: 211 },
 };
 const CFG = window.WHEEL_CFG || { api: null };
 
@@ -822,7 +822,7 @@ function build() {
   for (const x of vis) {
     let i = laneEnd.findIndex(e => e < x.d0); if (i < 0) { if (laneEnd.length >= 3) continue; i = laneEnd.length; }
     laneEnd[i] = x.d1;
-    const r = 980 - i * 24, pad = 11 / r * 180 / Math.PI;
+    const r = 912 + i * 24, pad = 11 / r * 180 / Math.PI;
     let a0 = A(x.d0), a1 = A(x.d1 + 1); if (a1 < a0) [a0, a1] = [a1, a0];
     if (a1 - a0 > 2 * pad) { a0 += pad; a1 -= pad; } else a0 = a1 = (a0 + a1) / 2;
     arcs.push(`<path class="evspan" d="M${pt(r, a0)}A${r},${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${pt(r, a1)}" style="stroke:${esc(x.ev.color || 'var(--accent)')}"/>`);
@@ -902,7 +902,10 @@ function render() {
   const hv = Math.asin(Math.min(1, (view.W / 2 - 16) / (657 * st.k))) * 180 / Math.PI, cur = -st.th;
   for (const L of labels) if (L.s0 !== null) {
     const lo = Math.max(L.s0 + L.hw, cur - hv + L.hw), hi = Math.min(L.s1 - L.hw, cur + hv - L.hw);
-    const a = lo <= hi ? Math.min(hi, Math.max(lo, L.mid)) : L.mid;
+    // on screen: stay as central as the slice allows; once the slice leaves the screen the name rides
+    // out with it at its edge (never jumps back to the middle of the slice)
+    const e0 = L.s0 + L.hw, e1 = L.s1 - L.hw;
+    const a = lo <= hi ? Math.min(hi, Math.max(lo, L.mid)) : e0 <= e1 ? Math.min(e1, Math.max(e0, cur)) : L.mid;
     if (Math.abs(a - L.r) > .05) {
       const [x, y] = dir(a).map(v => f1(v * 657));
       L.r = a; L.x = x; L.y = y; L.f = null;
@@ -919,18 +922,25 @@ function render() {
   shapePanel(cx, cy);
 }
 // Phone: the open panel runs from the very top of the screen (over the gear and the date readout)
-// down to just above the season ring, its bottom edge curving with the ring. When the ring is too
-// small to hold it (season and year zoom), it falls back to a plain card.
+// down to the ring below, its bottom edge curving with that ring. When the rings are too small to hold
+// it (season and year zoom), it falls back to a plain card.
 let panelShape = '', panelArc = null;
 function shapePanel(cx, cy) {
   const p = $('panel');
   if (isWide() || p.classList.contains('hidden')) { if (panelShape) { p.removeAttribute('style'); p.classList.remove('arc'); panelShape = ''; } return; }
-  const top = p.offsetTop, left = 10, w = view.W - 20, r = R.seasonIn * st.k - 8;
-  const sag = r > w / 2 ? r - Math.sqrt(r * r - (w / 2) ** 2) : Infinity;   // how far the curve rises at the edges
-  const bottom = cy + r, h = bottom - top;
+  const top = p.offsetTop, left = 10, w = view.W - 20;
+  // sit on the innermost ring edge that leaves the panel a useful height: the season ring when it is
+  // in view (month zoom), the month ring at week and fortnight zoom, the day ring when closest
+  let r = 0, sag = Infinity, h = 0;
+  for (const ring of [R.seasonIn, R.monthIn, R.dayIn]) {
+    const rr = ring * st.k - 8, hh = cy + rr - top;
+    const ss = rr > w / 2 ? rr - Math.sqrt(rr * rr - (w / 2) ** 2) : Infinity;   // how far the curve rises at the edges
+    const corners = Math.hypot(w / 2 + 4, cy - top) < rr;   // the circle must not cut the header
+    if (corners && ss < 150 && hh > Math.max(260, view.H * .34) && hh < view.H - 130) { r = rr; sag = ss; h = hh; break; }
+  }
   let key;
   panelArc = null;
-  if (sag < 120 && h > 260 && h < view.H - 90) {
+  if (r) {
     panelArc = { cx, cy, r };
     key = `arc ${Math.round(h)} ${Math.round(r)} ${Math.round(cx)} ${Math.round(cy)}`;
     if (key !== panelShape) {
@@ -1150,45 +1160,42 @@ function showPanel(on) {
 }
 
 // ---------------------------------------------------------------- tides
-// Sea level for the chosen place from the Open-Meteo marine forecast (free, no key; a model that
-// includes the tide, so times can be off by some minutes; about a week back and 16 days ahead).
-// Highs and lows are found in the hourly curve. Cached on the device for 6 hours.
-let tides = null, tideFetching = false;
-async function loadTides() {
-  const pl = place(), key = 'wheel.tides.' + set.place;
-  try { const c = JSON.parse(localStorage.getItem(key) || 'null'); if (c && Date.now() - c.at < 6 * 36e5) { tides = c; return; } } catch (e) { /* ignore */ }
-  if (tideFetching) return; tideFetching = true;
-  try {
-    const r = await fetch(`https://marine-api.open-meteo.com/v1/marine?latitude=${pl.lat}&longitude=${pl.lon}&hourly=sea_level_height_msl&timezone=${encodeURIComponent(pl.tz)}&past_days=7&forecast_days=16&cell_selection=sea`);
-    const j = await r.json(), t = j.hourly.time, v = j.hourly.sea_level_height_msl, ex = [];
-    const at = (s, h) => { const [Y, M, D] = s.slice(0, 10).split('-').map(Number); return { dn: dnOf(Y, M - 1, D), min: Math.round(+s.slice(11, 13) * 60 + h * 60) }; };
-    for (let i = 1; i < v.length - 1; i++) {
-      if (v[i - 1] == null || v[i] == null || v[i + 1] == null) continue;
-      const hi = v[i] >= v[i - 1] && v[i] > v[i + 1], lo = v[i] <= v[i - 1] && v[i] < v[i + 1];
-      if (!hi && !lo) continue;
-      const den = v[i - 1] - 2 * v[i] + v[i + 1], off = den ? (v[i - 1] - v[i + 1]) / (2 * den) : 0;   // vertex between the hours
-      const p = at(t[i], off);
-      if (p.min < 0) { p.dn -= 1; p.min += 1440; } else if (p.min >= 1440) { p.dn += 1; p.min -= 1440; }
-      ex.push({ ...p, hi });
-    }
-    tides = { at: Date.now(), place: set.place, ex, from: at(t[0], 0).dn, to: at(t[t.length - 1], 0).dn };
-    try { localStorage.setItem(key, JSON.stringify(tides)); } catch (e) { /* ignore */ }
+// Official high and low water times from the Instituto Hidrográfico, for the nearest of its tide
+// stations (Tavira uses Vila Real de Santo António, 22 km east). Fetched a week at a time through
+// this site's /tides (their service can't be called from a page directly), kept for the visit.
+const TIDE_STATION = { 152: 'Lisboa', 12: 'Leixões', 21: 'Vila Real de S. António', 19: 'Faro-Olhão', 112: 'Funchal', 211: 'Ponta Delgada' };
+const tideWeeks = new Map();             // "port/startDn" -> list of {dn, ms, hi} | 'loading' | 'error'
+const tideStart = dn => dn - ((dn % 7) + 7) % 7;   // weeks start on a Thursday here; any fixed grid will do
+function tideWeek(port, s0) {
+  const key = port + '/' + s0;
+  if (tideWeeks.has(key)) return tideWeeks.get(key);
+  tideWeeks.set(key, 'loading');
+  const d = new Date(s0 * DAY).toISOString().slice(0, 10);
+  fetch(`/tides?port=${port}&start=${d}`).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(j => {
+    tideWeeks.set(key, j.tides.map(x => { const ms = Date.parse(x.t), p = localParts(ms); return { dn: dnOf(p.year, p.month - 1, p.day), ms, hi: x.hi }; }));
     hubKey = ''; draw();
-  } catch (e) { tides = null; }
-  tideFetching = false;
+  }).catch(() => { tideWeeks.set(key, 'error'); hubKey = ''; draw(); });
+  return 'loading';
+}
+function tidesAround(port, dn) {      // the tide turns for dn-1 .. dn+1, or a status word
+  const out = [];
+  for (const s0 of new Set([tideStart(dn - 1), tideStart(dn), tideStart(dn + 1)])) {
+    const w = tideWeek(port, s0);
+    if (typeof w === 'string') return w;
+    out.push(...w);
+  }
+  return out.sort((a, b) => a.ms - b.ms);
 }
 function tideLine(dn) {
-  if (!tides || tides.place !== set.place) { loadTides(); return 'Tide: loading…'; }
-  if (dn < tides.from || dn > tides.to) return `Tide: no forecast this far from today`;
-  const hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-  const day = tides.ex.filter(e => e.dn === dn);
-  const H = day.filter(e => e.hi).map(e => hm(e.min)), L = day.filter(e => !e.hi).map(e => hm(e.min));
+  const port = place().tide;
+  if (!CFG.api || !port) return '';                // the preview has no server to ask
+  const all = tidesAround(port, dn);
+  if (all === 'loading') return 'Tide: loading…';
+  if (all === 'error') return 'Tide: not available just now';
+  const day = all.filter(e => e.dn === dn);
+  const H = day.filter(e => e.hi).map(e => hhmm(e.ms)), L = day.filter(e => !e.hi).map(e => hhmm(e.ms));
   let now = '';
-  if (dn === todayDn()) {   // rising or falling right now, from the next turn of the tide
-    const p = localParts(Date.now()), m = p.hour * 60 + p.minute;
-    const next = tides.ex.find(e => e.dn > dn || (e.dn === dn && e.min > m));
-    if (next) now = next.hi ? '↑ ' : '↓ ';
-  }
+  if (dn === todayDn()) { const next = all.find(e => e.ms > Date.now()); if (next) now = next.hi ? '↑ ' : '↓ '; }
   return `Tide ${now}high ${H.join(', ') || '–'} · low ${L.join(', ') || '–'}`;
 }
 
@@ -1242,7 +1249,8 @@ function paintPanel() {
   h2.innerHTML = hd(w.n, MONTHS[ymd(dn).m], se.s.name, ymd(dn).y, dn);
   const len = Math.round(s.len);
   sub.innerHTML = `☀ ${hhmm(s.rise)}–${hhmm(s.set)} · ${Math.floor(len / 60)} h ${String(len % 60).padStart(2, '0')} · ${mo.ev ? `${PHASE[mo.ev.q]} ${hhmm(mo.ev.ms)}` : `Moon ${mo.illum}%`}${off !== off0 ? ` · ${off > off0 ? 'Clocks go forward' : 'Clocks go back'}` : ''}`;
-  p.querySelector('.tide').innerHTML = tideLine(dn);
+  const tl = tideLine(dn), te = p.querySelector('.tide');
+  te.innerHTML = tl; te.title = place().tide ? 'Official prediction, Instituto Hidrográfico: ' + TIDE_STATION[place().tide] : ''; te.hidden = !tl;
   const wide = isWide();
   fitLine(sub, 15, 11); fitLine(p.querySelector('.tide'), 15, 11);
   // multi-day events touching the days around the selected one (only redrawn when the list changes)

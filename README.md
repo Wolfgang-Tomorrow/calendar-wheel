@@ -10,7 +10,7 @@ bottom. The interactive page turns through any year; Python also draws a static 
   Trackpad: two-finger sideways scroll turns it the same way (30 px per day at Day zoom, faster when zoomed out); keys ← →.
 - **Zoom:** pinch: every 35% spread or squeeze snaps one level (Day, Week, Fortnight, Month, Two months,
   Season, Year; the phone starts at Week). On a Mac, pinch on the trackpad or scroll up and down; keys ↑ ↓. Zooming never pans or turns the wheel.
-- **Detail panel (+):** the same at every zoom: week, month, season and year on top; sunrise, sunset, daylight and moon; the tide for the chosen place (Open-Meteo marine forecast, about a week back and 16 days ahead); multi-day events, then the 3 days before and after with their events; the selected day is bold in a red box, and the panel follows as you spin.
+- **Detail panel (+):** the same at every zoom: week, month, season and year on top; sunrise, sunset, daylight and moon; official high and low water times from the Instituto Hidrográfico for the nearest station to the chosen place (Tavira uses Vila Real de Santo António), fetched through the site's public `/tides`; multi-day events, then the 3 days before and after with their events; the selected day is bold in a red box, and the panel follows as you spin.
 - **Buttons:** ◎ (lower left) jumps to today, + (lower right) opens and closes the detail panel,
   ⚙ (upper left) opens settings. Events that last more than a day show as coloured arcs in the outermost ring, outside the days. Season names slide along their slice to stay on screen. Taps on the wheel do nothing. The panel takes the same gestures.
 
@@ -84,5 +84,6 @@ as above, output directory `site`, KV binding `CONNECTIONS`.
 ## API (functions/)
 `GET /api/me` · `POST /api/connections` · `DELETE /api/connections/:id` · `POST /api/sync` ·
 `GET /api/login` · `GET /api/logout`.
+Public, no sign-in: `GET /tides?port=21&start=YYYY-MM-DD` (one week of official tide times, cached a week).
 `functions/_lib/ics.js` reads iCalendar data and expands repeating events (RRULE, EXDATE, moved instances);
 the build also puts it in the page, which does the expanding on the device.
