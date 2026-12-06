@@ -452,7 +452,11 @@ function render() {
   lens.classList.toggle('on', lensOn);
   if (lensOn) {
     const t = rad(angT(turnOf(selDn) + .5 / 365.25) + st.th), rr = 876 * st.k;
-    lens.setAttribute('transform', `translate(${f1(cx - rr * Math.sin(t))} ${f1(cy + rr * Math.cos(t))})`);
+    const lx = cx - rr * Math.sin(t), ly = cy + rr * Math.cos(t);
+    lens.style.transform = `translate3d(${f1(lx)}px,${f1(ly)}px,0)`;
+    // the wheel beneath, magnified, as if seen through the glass
+    const m = 2.4;
+    lens.firstElementChild.firstElementChild.setAttribute('transform', `translate(28 28) scale(${m}) translate(${f1(-lx)} ${f1(-ly)})`);
     const d = ymd(selDn), txt = String(d.d);
     if (lens.dataset.k !== txt + d.wd) { lens.dataset.k = txt + d.wd; lens.querySelector('.ln').textContent = txt; lens.querySelector('.lw').textContent = WD[d.wd].slice(0, 3).toUpperCase(); }
   }
