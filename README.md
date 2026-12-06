@@ -11,6 +11,7 @@ bottom. The interactive page turns through any year; Python also draws a static 
   Trackpad: two-finger sideways scroll, 30 px per day; keys ← →.
 - **Zoom:** on a phone, pinch: every 35% spread or squeeze snaps one level (Day, Week, Month,
   Season, Year). With a mouse, drag up to zoom out, down to zoom in, 60 px per level. Trackpad: two-finger vertical scroll; keys ↑ ↓. Zooming never pans or turns the wheel.
+- **Detail panel (+):** the same at every zoom: the selected date with sun and moon, multi-day events, then the 3 days before and after with their events; the selected day is bold in a red box, and the panel follows as you spin.
 - **Buttons:** ◎ (lower left) jumps to today, + (lower right) opens and closes the detail panel,
   ⚙ (upper left) opens settings. Events that last more than a day show as coloured arcs in the ring just inside the days. Taps on the wheel do nothing. The panel takes the same gestures.
 
