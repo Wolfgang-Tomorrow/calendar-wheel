@@ -447,8 +447,9 @@ function render() {
   const pxDay = st.k * 2 * Math.PI * 877 / 365.25;
   const key = (pxDay > 10 ? 'zd ' : '') + (pxDay > 22 ? 'zw ' : '') + (st.k * 100 > 28 ? 'zk ' : '') + (st.k > .42 ? 'zm' : '');
   if (key !== lodKey) { S.setAttribute('class', key); lodKey = key; }
-  // When the day numbers are too small to read, a lens over the selected day shows its number.
-  const lens = $('lens'), lensOn = pxDay <= 10;
+  // From one zoom level before the day numbers disappear outward, a glass lens over the selected day shows its number.
+  const pxAt = lv => kOf(lv) * 2 * Math.PI * 877 / 365.25, hid = LEVELS.findIndex(lv => pxAt(lv) <= 10);
+  const lens = $('lens'), lensOn = pxDay <= 10 || (hid > 0 && LEVELS.indexOf(level) >= hid - 1 && pxDay <= 22);
   lens.classList.toggle('on', lensOn);
   if (lensOn) {
     const t = rad(angT(turnOf(selDn) + .5 / 365.25) + st.th), rr = 876 * st.k;
@@ -579,7 +580,7 @@ function animateTo(k, th, ms = 380) {
   const k0 = st.k, th0 = st.th, t0 = performance.now();
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) ms = 1;
   const step = now => {
-    const p = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - p, 3);
+    const p = Math.max(0, Math.min(1, (now - t0) / ms)), e = 1 - Math.pow(1 - p, 3);   // rAF time can be before t0
     st.k = k0 * Math.pow(k / k0, e); st.th = th0 + (th - th0) * e;
     render();
     anim = p < 1 ? requestAnimationFrame(step) : null;
