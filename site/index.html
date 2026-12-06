@@ -189,7 +189,7 @@ body.wide #hint{padding:8px 12px;border-radius:12px;background:var(--panel);bord
 <section id="panel" class="hidden" aria-live="polite"></section>
 <button id="more" class="round" aria-label="Show details" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
 
-<div id="hint">Drag the wheel round to move through days; pinch to zoom.<br>Mouse: drag sideways then circle; scroll up or down to zoom.<br>Keys: ← → day · ↑ ↓ zoom · T today</div>
+<div id="hint">Drag the wheel round to move through days; flick to let it spin.<br>Scroll sideways to turn it, pinch or scroll up and down to zoom.<br>Keys: ← → day · ↑ ↓ zoom · T today · P panel</div>
 <section id="settings" class="hidden"></section>
 <script>window.WHEEL_CFG={"api": "/api"};</script>
 <script>
@@ -937,9 +937,9 @@ const step = n => goTo(level, selDn + n, 220);
 function zoomStep(n) { const i = Math.max(0, Math.min(4, LEVELS.indexOf(level) + n)); if (LEVELS[i] !== level) goTo(LEVELS[i], selDn, 1); }
 
 // ---------------------------------------------------------------- gestures
-// Touch (phone): one finger drags the wheel round (any direction, follows the finger in circles,
-// ends on lift, settles on a whole day); two fingers pinch to zoom, one snapped level per step.
-// Mouse/pen: drag sideways then circle for time, drag up/down for zoom.
+// Phone and Mac alike: one finger or the mouse drags the wheel round (any direction, following the
+// pointer in circles; a flick coasts on, then it settles on a whole day). Two fingers pinch to zoom,
+// one snapped level per step; on a Mac the trackpad pinch and the scroll wheel zoom (see below).
 let g = null;
 const pts = new Map();                       // touch points down on the wheel or panel
 const PINCH_STEP = Math.log(1.35);           // spread or squeeze by 35% = one zoom level
@@ -983,8 +983,8 @@ function onMove(e) {
   if (e.pointerId !== g.id) return;
   const x = e.clientX, y = e.clientY, dx = x - g.x0, dy = y - g.y0;
   if (g.mode === 'tap' && Math.hypot(dx, dy) > 10) {
-    g.mode = g.touch || Math.abs(dx) > Math.abs(dy) ? 'time' : 'zoom';
-    g.piv = pivot(); g.last = fingerAng(g.touch ? g.x0 : x, g.touch ? g.y0 : y, g.piv); g.zy = 0;
+    g.mode = 'time';
+    g.piv = pivot(); g.last = fingerAng(g.x0, g.y0, g.piv);
   }
   if (g.mode === 'time') {
     const a = fingerAng(x, y, g.piv), d = ndiff(a - g.last); g.last = a;
@@ -995,13 +995,6 @@ function onMove(e) {
     const dn = curDn();
     if (dn !== selDn) { selDn = dn; hubKey = ''; }
     draw();
-  } else if (g.mode === 'zoom') {
-    const n = Math.trunc((dy - g.zy) / 60);
-    if (n) {
-      g.zy += n * 60;
-      const i = Math.max(0, Math.min(4, LEVELS.indexOf(level) - n));
-      if (LEVELS[i] !== level) goTo(LEVELS[i], selDn, 1);
-    }
   }
 }
 function onUp(e) {
@@ -1052,20 +1045,24 @@ function tap(x, y, src, target) {
   if (t) goTo(t.dataset.lv || 'day', +t.dataset.dn);
 }
 
-// trackpad / mouse: horizontal scroll = time, vertical = zoom
-let tAcc = 0, zAcc = 0, zLock = 0;
+// trackpad / mouse wheel: sideways scroll turns the wheel (the trackpad's own momentum carries it,
+// then it settles on a whole day); pinch, or scrolling up and down, zooms one snapped level at a time
+let zAcc = 0, zLock = 0, settle = null;
 S.addEventListener('wheel', e => {
-  e.preventDefault(); stop();
-  if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) {
-    // every 30 px of sideways scroll is one day
-    tAcc += e.deltaX || e.deltaY;
-    const n = Math.trunc(tAcc / 30);
-    if (n) { tAcc -= n * 30; goTo(level, selDn + n, 160); }
+  e.preventDefault();
+  const sideways = !e.ctrlKey && (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey);
+  if (sideways) {
+    stop();
+    const days = (e.deltaX || e.deltaY) / 30 * Math.sqrt(DAYS_PER_CIRCLE[level] / DAYS_PER_CIRCLE.day);   // 30 px a day at Day zoom, faster when zoomed out
+    st.th -= days * set.dir * 360 / 365.25;
+    const dn = curDn();
+    if (dn !== selDn) { selDn = dn; hubKey = ''; }
+    draw();
+    clearTimeout(settle); settle = setTimeout(() => goTo(level, selDn, 180), 140);
   } else {
-    // zoom snaps one level per 60 px, then pauses so trackpad momentum doesn't run on
     if (performance.now() < zLock) return;
-    zAcc += e.deltaY;
-    if (Math.abs(zAcc) >= 60) { zoomStep(zAcc > 0 ? 1 : -1); zAcc = 0; zLock = performance.now() + 450; }
+    zAcc += e.deltaY * (e.ctrlKey ? 2.5 : 1);           // a pinch sends small steps
+    if (Math.abs(zAcc) >= 60) { zoomStep(zAcc > 0 ? 1 : -1); zAcc = 0; zLock = performance.now() + 380; }
   }
 }, { passive: false });
 $('panel').addEventListener('wheel', e => S.dispatchEvent(new WheelEvent('wheel', e)), { passive: true });

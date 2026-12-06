@@ -5,12 +5,11 @@ month marks, month segments, seasons, and a hub that shows the selected date. Ja
 bottom. The interactive page turns through any year; Python also draws a static wheel for print.
 
 ## Use (iPhone or Mac)
-- **Spin through time:** on a phone, drag the wheel round with one finger (with a mouse, start
-  sideways, then circle). Keep circling to spin forward or back. Flick and it keeps turning, slowing like a real dial; touch to stop. It always settles on a whole day and the hub follows as you go.
+- **Spin through time:** drag the wheel round with one finger, or with the mouse on a Mac. Keep circling to spin forward or back. Flick and it keeps turning, slowing like a real dial; touch to stop. It always settles on a whole day and the hub follows as you go.
   One circle is 14 days at Day zoom, 49 at Week, 120 at Month, 240 at Season and a year at Year.
-  Trackpad: two-finger sideways scroll, 30 px per day; keys ← →.
-- **Zoom:** on a phone, pinch: every 35% spread or squeeze snaps one level (Day, Week, Month,
-  Season, Year). With a mouse, drag up to zoom out, down to zoom in, 60 px per level. Trackpad: two-finger vertical scroll; keys ↑ ↓. Zooming never pans or turns the wheel.
+  Trackpad: two-finger sideways scroll turns it the same way (30 px per day at Day zoom, faster when zoomed out); keys ← →.
+- **Zoom:** pinch: every 35% spread or squeeze snaps one level (Day, Week, Month,
+  Season, Year). On a Mac, pinch on the trackpad or scroll up and down; keys ↑ ↓. Zooming never pans or turns the wheel.
 - **Detail panel (+):** the same at every zoom: the selected date with sun and moon, multi-day events, then the 3 days before and after with their events; the selected day is bold in a red box, and the panel follows as you spin.
 - **Buttons:** ◎ (lower left) jumps to today, + (lower right) opens and closes the detail panel,
   ⚙ (upper left) opens settings. Events that last more than a day show as coloured arcs in the ring just inside the days. Taps on the wheel do nothing. The panel takes the same gestures.
