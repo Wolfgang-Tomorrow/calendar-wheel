@@ -367,9 +367,15 @@ function build() {
     // the title in the day-number type; if it doesn't fit it is cut, the last letter faded, no "…"
     const fit = Math.floor((r * rad(a1 - a0) + 12) / 7.4), t = x.ev.title || '';
     if (fit >= 2) {
-      const txt = t.length > fit ? esc(t.slice(0, fit - 1)) + `<tspan class="fade">${esc(t[fit - 1])}</tspan>` : esc(t);
-      const am = (a0 + a1) / 2, [lx, ly] = dir(am).map(v => f1(v * r));
-      dlab.push(`<text class="evlab" x="${lx}" y="${ly}" data-r="${f1(am)}" transform="rotate(${f1(am)} ${lx} ${ly})">${txt}</text>`);
+      // cut titles fade out across the last letter with a gradient (a <tspan> sat raised in Safari)
+      const cut = t.length > fit, am = (a0 + a1) / 2, [lx, ly] = dir(am).map(v => f1(v * r));
+      let fill = '';
+      if (cut) {
+        const id = `evf${dlab.length}`, st0 = f1(100 - 100 / fit);
+        dlab.push(`<linearGradient id="${id}"><stop offset="${st0}%" stop-color="#fff"/><stop offset="100%" stop-color="#fff" stop-opacity=".1"/></linearGradient>`);
+        fill = ` style="fill:url(#${id})"`;
+      }
+      dlab.push(`<text class="evlab" x="${lx}" y="${ly}" data-r="${f1(am)}" transform="rotate(${f1(am)} ${lx} ${ly})"${fill}>${esc(cut ? t.slice(0, fit) : t)}</text>`);
     }
   }
   for (let dn = from; dn < to; dn++) {
