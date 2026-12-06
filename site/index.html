@@ -81,8 +81,9 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #panel{position:absolute;z-index:5;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 8px);max-height:min(52%,460px);overflow:hidden;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 16px;box-shadow:0 8px 30px rgba(0,0,0,.12);touch-action:none;transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .2s;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 #panel.arc{border-radius:18px 18px 0 0;box-shadow:none}
 #panel.hidden{transform:translateY(-12px);opacity:0;pointer-events:none}
-#panel h2{margin:0;font-size:22px;font-weight:500;line-height:1.2;white-space:nowrap;overflow:hidden;flex:none;display:grid;grid-template-columns:5.3em 1.35em 1fr auto;column-gap:.25em;align-items:baseline;font-variant-numeric:tabular-nums}
-#panel h2 .n{text-align:right}#panel h2 .y{text-align:right;color:var(--soft);font-weight:400}
+#panel h2{margin:0;font-size:22px;font-weight:500;line-height:1.2;white-space:nowrap;overflow:hidden;flex:none;display:grid;grid-template-columns:4.6em 1fr 4.4em auto;column-gap:.4em;align-items:baseline;font-variant-numeric:tabular-nums}
+#panel h2 .lk{color:inherit;font:inherit}#panel h2 .y{text-align:right;color:var(--soft);font-weight:400}
+#panel .sub.tide{margin-top:-8px}
 #panel .sub{margin:3px 0 10px;color:var(--soft);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
 #panel .pm{flex:none}
 #panel .dl-in{position:relative;will-change:transform}
@@ -1148,6 +1149,49 @@ function showPanel(on) {
   if (isWide()) relayout();
 }
 
+// ---------------------------------------------------------------- tides
+// Sea level for the chosen place from the Open-Meteo marine forecast (free, no key; a model that
+// includes the tide, so times can be off by some minutes; about a week back and 16 days ahead).
+// Highs and lows are found in the hourly curve. Cached on the device for 6 hours.
+let tides = null, tideFetching = false;
+async function loadTides() {
+  const pl = place(), key = 'wheel.tides.' + set.place;
+  try { const c = JSON.parse(localStorage.getItem(key) || 'null'); if (c && Date.now() - c.at < 6 * 36e5) { tides = c; return; } } catch (e) { /* ignore */ }
+  if (tideFetching) return; tideFetching = true;
+  try {
+    const r = await fetch(`https://marine-api.open-meteo.com/v1/marine?latitude=${pl.lat}&longitude=${pl.lon}&hourly=sea_level_height_msl&timezone=${encodeURIComponent(pl.tz)}&past_days=7&forecast_days=16&cell_selection=sea`);
+    const j = await r.json(), t = j.hourly.time, v = j.hourly.sea_level_height_msl, ex = [];
+    const at = (s, h) => { const [Y, M, D] = s.slice(0, 10).split('-').map(Number); return { dn: dnOf(Y, M - 1, D), min: Math.round(+s.slice(11, 13) * 60 + h * 60) }; };
+    for (let i = 1; i < v.length - 1; i++) {
+      if (v[i - 1] == null || v[i] == null || v[i + 1] == null) continue;
+      const hi = v[i] >= v[i - 1] && v[i] > v[i + 1], lo = v[i] <= v[i - 1] && v[i] < v[i + 1];
+      if (!hi && !lo) continue;
+      const den = v[i - 1] - 2 * v[i] + v[i + 1], off = den ? (v[i - 1] - v[i + 1]) / (2 * den) : 0;   // vertex between the hours
+      const p = at(t[i], off);
+      if (p.min < 0) { p.dn -= 1; p.min += 1440; } else if (p.min >= 1440) { p.dn += 1; p.min -= 1440; }
+      ex.push({ ...p, hi });
+    }
+    tides = { at: Date.now(), place: set.place, ex, from: at(t[0], 0).dn, to: at(t[t.length - 1], 0).dn };
+    try { localStorage.setItem(key, JSON.stringify(tides)); } catch (e) { /* ignore */ }
+    hubKey = ''; draw();
+  } catch (e) { tides = null; }
+  tideFetching = false;
+}
+function tideLine(dn) {
+  if (!tides || tides.place !== set.place) { loadTides(); return 'Tide: loading…'; }
+  if (dn < tides.from || dn > tides.to) return `Tide: no forecast this far from today`;
+  const hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const day = tides.ex.filter(e => e.dn === dn);
+  const H = day.filter(e => e.hi).map(e => hm(e.min)), L = day.filter(e => !e.hi).map(e => hm(e.min));
+  let now = '';
+  if (dn === todayDn()) {   // rising or falling right now, from the next turn of the tide
+    const p = localParts(Date.now()), m = p.hour * 60 + p.minute;
+    const next = tides.ex.find(e => e.dn > dn || (e.dn === dn && e.min > m));
+    if (next) now = next.hi ? '↑ ' : '↓ ';
+  }
+  return `Tide ${now}high ${H.join(', ') || '–'} · low ${L.join(', ') || '–'}`;
+}
+
 // ---------------------------------------------------------------- detail panel (the same at every zoom level)
 // Top: the selected date with sun and moon. Then events lasting more than a day that touch the days
 // shown. Then a list of days around the selected one (PANEL_BEFORE before, PANEL_AFTER after); the
@@ -1164,7 +1208,7 @@ function panelDay(d, dn, multiSet) {
   const t = ymd(d), hol = holOf(d), ev = eventsOn(d).filter(e => !multiSet.has(e)).sort((x, y) => (y.allDay - x.allDay) || x.s - y.s);
   const rows = ev.map(e => `<li><span class="k">${e.allDay ? 'All day' : hhmm(e.s)}</span><span class="t">${sw(e)}${esc(e.title || '(no title)')}</span></li>`).join('');
   return `<section class="day${d === dn ? ' cur' : ''}${d === todayDn() ? ' td' : ''}${t.wd >= 5 ? ' we' : ''}" data-day="${d}">
-    <div class="dh">${link(d, fmt(d, { weekday: 'short', day: 'numeric', month: 'short' }))}${d === todayDn() ? '<span class="tag">Today</span>' : ''}${hol ? `<span class="hol">${esc(hol[0])}</span>` : ''}</div>
+    <div class="dh">${link(d, `${WD[t.wd].slice(0, 3)} ${t.d}`)}${d === todayDn() ? '<span class="tag">Today</span>' : ''}${hol ? `<span class="hol">${esc(hol[0])}</span>` : ''}</div>
     ${rows ? `<ul>${rows}</ul>` : '<p class="none">No events</p>'}</section>`;
 }
 function fitLine(el, max, min) {      // one line, never wrapping: shrink the type until it fits
@@ -1186,18 +1230,21 @@ function paintPanel() {
   const dn = selDn, a = dn - PANEL_BEFORE, b = dn + PANEL_AFTER + 1;
   const s = sunOn(dn), mo = moonOn(dn), w = weekNo(dn), se = seasonAt(turnOf(dn) + .5 / 365);
   const off = utcOffsetH(dn), off0 = utcOffsetH(dn - 1);
-  if (!p.querySelector('.pin')) { p.innerHTML = '<div class="pin"><h2></h2><p class="sub"></p><div class="pm"></div><div class="dlist"><div class="dl-in"></div></div></div>'; pBase = null; }
+  if (!p.querySelector('.pin')) { p.innerHTML = '<div class="pin"><h2></h2><p class="sub"></p><p class="sub tide"></p><div class="pm"></div><div class="dlist"><div class="dl-in"></div></div></div>'; pBase = null; }
   // title rows: always one line each
   const h2 = p.querySelector('h2'), sub = p.querySelector('.sub');
   // fixed columns, so the parts never move as the date changes; year on the right. The type size is
   // fitted once per panel width to the longest date, so it doesn't change from day to day either.
-  const hd = t => `<span class="w">${WD[t.wd]}</span><span class="n">${t.d}</span><span class="m">${MONTHS[t.m]}</span><span class="y">${t.y}</span>`;
+  // Header: week, month, season, year in fixed columns (the day itself is in the list below)
+  const hd = (wk, m, sn, y, dd) => `<span class="w">${dd ? link(dd, 'Week ' + wk, 'week') : 'Week ' + wk}</span><span class="m">${m}</span><span class="s">${dd ? link(dd, sn, 'season') : sn}</span><span class="y">${y}</span>`;
   const fitKey = h2.clientWidth + (isWide() ? 'w' : 'n');
-  if (h2.dataset.fit !== fitKey) { h2.innerHTML = hd({ wd: 2, d: 30, m: 8, y: 2026 }); fitLine(h2, isWide() ? 28 : 22, 14); h2.dataset.fit = fitKey; }
-  h2.innerHTML = hd(ymd(dn));
-  sub.innerHTML = `${link(dn, 'Week ' + w.n, 'week')} · ${link(dn, se.s.name, 'season')} · ☀ ${hhmm(s.rise)}–${hhmm(s.set)} · ${mo.ev ? `${PHASE[mo.ev.q]} ${hhmm(mo.ev.ms)}` : `Moon ${mo.illum}%`}${off !== off0 ? ` · ${off > off0 ? 'Clocks go forward' : 'Clocks go back'}` : ''}`;
+  if (h2.dataset.fit !== fitKey) { h2.innerHTML = hd(53, 'September', 'Summer', 2026); fitLine(h2, isWide() ? 26 : 21, 14); h2.dataset.fit = fitKey; }
+  h2.innerHTML = hd(w.n, MONTHS[ymd(dn).m], se.s.name, ymd(dn).y, dn);
+  const len = Math.round(s.len);
+  sub.innerHTML = `☀ ${hhmm(s.rise)}–${hhmm(s.set)} · ${Math.floor(len / 60)} h ${String(len % 60).padStart(2, '0')} · ${mo.ev ? `${PHASE[mo.ev.q]} ${hhmm(mo.ev.ms)}` : `Moon ${mo.illum}%`}${off !== off0 ? ` · ${off > off0 ? 'Clocks go forward' : 'Clocks go back'}` : ''}`;
+  p.querySelector('.tide').innerHTML = tideLine(dn);
   const wide = isWide();
-  fitLine(sub, 15, 11);
+  fitLine(sub, 15, 11); fitLine(p.querySelector('.tide'), 15, 11);
   // multi-day events touching the days around the selected one (only redrawn when the list changes)
   const multi = spans.filter(x => x.d1 >= a && x.d0 < b && !set.hiddenCals.includes(x.ev.cal)).sort((x, y) => x.d0 - y.d0 || y.d1 - x.d1);
   const multiSet = new Set(spans.map(x => x.ev));
