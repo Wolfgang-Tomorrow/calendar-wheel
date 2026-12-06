@@ -12,7 +12,7 @@ bottom. The interactive page turns through any year; Python also draws a static 
   Season, Year; the phone starts at Week). On a Mac, pinch on the trackpad or scroll up and down; keys ↑ ↓. Zooming never pans or turns the wheel.
 - **Detail panel (+):** the same at every zoom: the selected date with sun and moon, multi-day events, then the 3 days before and after with their events; the selected day is bold in a red box, and the panel follows as you spin.
 - **Buttons:** ◎ (lower left) jumps to today, + (lower right) opens and closes the detail panel,
-  ⚙ (upper left) opens settings. Events that last more than a day show as coloured arcs in the ring just inside the days. Taps on the wheel do nothing. The panel takes the same gestures.
+  ⚙ (upper left) opens settings. Events that last more than a day show as coloured arcs in the outermost ring, outside the days. Season names slide along their slice to stay on screen. Taps on the wheel do nothing. The panel takes the same gestures.
 
 ## Build
 ```sh

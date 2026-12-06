@@ -81,7 +81,7 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #panel{position:absolute;z-index:5;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 8px);max-height:min(52%,460px);overflow:hidden;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 16px;box-shadow:0 8px 30px rgba(0,0,0,.12);touch-action:none;transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .2s;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 #panel.arc{border-radius:18px 18px 0 0;box-shadow:none}
 #panel.hidden{transform:translateY(-12px);opacity:0;pointer-events:none}
-#panel h2{margin:0;font-size:22px;font-weight:500;line-height:1.2;white-space:nowrap;overflow:hidden;flex:none;display:grid;grid-template-columns:4.75em 1.35em 1fr auto;column-gap:.3em;align-items:baseline;font-variant-numeric:tabular-nums}
+#panel h2{margin:0;font-size:22px;font-weight:500;line-height:1.2;white-space:nowrap;overflow:hidden;flex:none;display:grid;grid-template-columns:5.3em 1.35em 1fr auto;column-gap:.25em;align-items:baseline;font-variant-numeric:tabular-nums}
 #panel h2 .n{text-align:right}#panel h2 .y{text-align:right;color:var(--soft);font-weight:400}
 #panel .sub{margin:3px 0 10px;color:var(--soft);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
 #panel .pm{flex:none}
@@ -174,7 +174,7 @@ body.wide #hint{padding:8px 12px;border-radius:12px;background:var(--panel);bord
 <div id="safe"></div>
 <svg id="stage" xmlns="http://www.w3.org/2000/svg" aria-label="Calendar wheel">
   <g id="wheel">
-    <g class="ring"><circle r="940"/><circle r="840"/><circle r="747"/><circle r="567"/></g>
+    <g class="ring"><circle r="900"/><circle r="840"/><circle r="747"/><circle r="567"/></g>
     <circle class="rim" r="1000"/>
     <g id="win"></g>
     <path id="selday" d=""/>
@@ -468,7 +468,8 @@ function expand(vevents, fromMs, toMs) {
 // so years join seamlessly and spinning carries on into the past and future.
 const $ = id => document.getElementById(id);
 const SVGNS = 'http://www.w3.org/2000/svg';
-const R = { rim: 1000, dayIn: 940, evIn: 840, monthIn: 747, seasonIn: 567 };
+// outside in: multi-day events (dayOut..rim), days, months, seasons, hub
+const R = { rim: 1000, dayOut: 900, dayIn: 840, monthIn: 747, seasonIn: 567 };
 // Zoom levels, closest first; each shows roughly twice the days of the one before.
 // The phone leaves out the closest one (too close on a small screen).
 const ALL_LEVELS = ['day', 'week', 'fortnight', 'month', 'twomonths', 'season', 'year'];
@@ -820,7 +821,7 @@ function build() {
   for (const x of vis) {
     let i = laneEnd.findIndex(e => e < x.d0); if (i < 0) { if (laneEnd.length >= 3) continue; i = laneEnd.length; }
     laneEnd[i] = x.d1;
-    const r = 920 - i * 24, pad = 11 / r * 180 / Math.PI;
+    const r = 980 - i * 24, pad = 11 / r * 180 / Math.PI;
     let a0 = A(x.d0), a1 = A(x.d1 + 1); if (a1 < a0) [a0, a1] = [a1, a0];
     if (a1 - a0 > 2 * pad) { a0 += pad; a1 -= pad; } else a0 = a1 = (a0 + a1) / 2;
     arcs.push(`<path class="evspan" d="M${pt(r, a0)}A${r},${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${pt(r, a1)}" style="stroke:${esc(x.ev.color || 'var(--accent)')}"/>`);
@@ -834,15 +835,15 @@ function build() {
   }
   for (let dn = from; dn < to; dn++) {
     const t = ymd(dn), a0 = A(dn), a1 = A(dn + 1), am = (a0 + a1) / 2;
-    if (set.weekend && t.wd >= 5) wk.push(sector(R.dayIn, R.rim, a0, a1));
+    if (set.weekend && t.wd >= 5) wk.push(sector(R.dayIn, R.dayOut, a0, a1));
     const h = holOf(dn);
-    if (h) hol.push(sector(R.dayIn, R.rim, a0, a1));
-    if (t.d !== 1) (dn === weekStartDn(dn) ? tickL : tick).push(radial(R.rim - (dn === weekStartDn(dn) ? 12 : 7), R.rim, a0));
+    if (h) hol.push(sector(R.dayIn, R.dayOut, a0, a1));
+    if (t.d !== 1) (dn === weekStartDn(dn) ? tickL : tick).push(radial(R.dayOut - (dn === weekStartDn(dn) ? 12 : 7), R.dayOut, a0));
     const cls = (t.wd >= 5 ? ' we' : '') + (h ? ' hol' : '') + (dn === todayDn() ? ' today' : '');
-    dlab.push(label(t.d, 977, am, 'dnum' + cls), label('MTWTFSS'[t.wd], 961, am, 'dwd' + cls));
+    dlab.push(label(t.d, 877, am, 'dnum' + cls), label('MTWTFSS'[t.wd], 861, am, 'dwd' + cls));
     const ev = eventsOn(dn).filter(e => !spanSet.has(e));
     ev.slice(0, 3).forEach((e, i) => {
-      const [x, y] = dir(a0 + (a1 - a0) * (i + 1) / 4).map(v => f1(v * 949));
+      const [x, y] = dir(a0 + (a1 - a0) * (i + 1) / 4).map(v => f1(v * 849));
       out.push(`<circle class="evdot" cx="${x}" cy="${y}" r="3" style="fill:${esc(e.color || 'var(--accent)')}"/>`);
     });
   }
@@ -853,7 +854,7 @@ function build() {
   for (let k = 0; k < 12; k++) {
     const mm = m0 + k, y = Math.floor(mm / 12), m = mm % 12, s = dnOf(y, m, 1), e = dnOf(y, m + 1, 1);
     const isCur = mm === cm;
-    if (m % 2 || isCur) out.push(`<path class="mseg${isCur ? ' cur' : ''}" d="${sector(R.monthIn, R.evIn, A(s), A(e))}"/>`);
+    if (m % 2 || isCur) out.push(`<path class="mseg${isCur ? ' cur' : ''}" d="${sector(R.monthIn, R.dayIn, A(s), A(e))}"/>`);
     ml.push(radial(R.monthIn, R.rim, A(s)));
     big.push(label(m === 0 ? `January ${y}` : MONTHS[m], 794, (A(s) + A(e)) / 2, 'mlab' + (isCur ? ' cur' : '')));
     if (m === 0) out.push(`<path class="ystart" d="${radial(R.seasonIn, R.rim + 30, A(s))}"/>`);
@@ -868,17 +869,19 @@ function build() {
     const sc = sb[i].name.toLowerCase() + (sb[i].T === curSeasonT ? ' cur' : '');
     out.unshift(`<path class="sfill s-${sc}" d="${sector(R.seasonIn, R.monthIn, angT(a), angT(b))}"/>`);
     if (sb[i].T > T0) sl.push(radial(R.seasonIn, R.monthIn, angT(sb[i].T)));
-    if ((b - a) * 365 > 25) big.push(label(sb[i].name, 657, angT((a + b) / 2), 'slab' + (sb[i].T === curSeasonT ? ' cur' : '')));
+    if ((b - a) * 365 > 25) big.push(label(sb[i].name, 657, angT((a + b) / 2), 'slab' + (sb[i].T === curSeasonT ? ' cur' : ''))
+      .replace('<text ', `<text data-s0="${f1(Math.min(angT(a), angT(b)))}" data-s1="${f1(Math.max(angT(a), angT(b)))}" `));
   }
   out.push(`<path class="sline" d="${sl.join('')}"/>`);
   // moon
   if (set.moon) for (const p of phasesBetween(from, to)) if (p.q % 2 === 0) {
-    const [x, y] = dir(A(p.dn) + (A(p.dn + 1) - A(p.dn)) / 2).map(v => f1(v * 993));
+    const [x, y] = dir(A(p.dn) + (A(p.dn + 1) - A(p.dn)) / 2).map(v => f1(v * 893));
     out.push(`<circle class="moon ${p.q ? 'full' : 'new'}" cx="${x}" cy="${y}" r="5"/>`);
   }
   out.push(`<g class="dl">${dlab.join('')}</g><g class="bl">${big.join('')}</g>`);
   WIN.innerHTML = out.join('');
-  labels = [...WIN.querySelectorAll('text[data-r]')].map(el => ({ el, r: +el.dataset.r, x: el.getAttribute('x'), y: el.getAttribute('y'), f: false }));
+  labels = [...WIN.querySelectorAll('text[data-r]')].map(el => ({ el, r: +el.dataset.r, x: el.getAttribute('x'), y: el.getAttribute('y'), f: false,
+    s0: el.dataset.s0 === undefined ? null : +el.dataset.s0, s1: +el.dataset.s1, mid: +el.dataset.r, hw: el.textContent.length * 13 / 657 * 180 / Math.PI }));
   dots = [...WIN.querySelectorAll('.moon,.evdot')];
   dotR = 0; lodKey = '';
 }
@@ -891,9 +894,20 @@ function render() {
   WG.setAttribute('transform', `translate(${cx} ${cy}) scale(${st.k}) rotate(${st.th})`);
   HUB.setAttribute('transform', `rotate(${-st.th})`);
   CUR.setAttribute('d', `M${view.ax},${view.ay + 14}L${view.ax},${cy + R.seasonIn * st.k}M${view.ax - 6},${view.ay + 22}L${view.ax},${view.ay + 12}L${view.ax + 6},${view.ay + 22}`);
-  const pxDay = st.k * 2 * Math.PI * 977 / 365.25;
+  const pxDay = st.k * 2 * Math.PI * 877 / 365.25;
   const key = (pxDay > 10 ? 'zd ' : '') + (pxDay > 22 ? 'zw ' : '') + (st.k * 100 > 28 ? 'zk ' : '') + (st.k > .42 ? 'zm' : '');
   if (key !== lodKey) { S.setAttribute('class', key); lodKey = key; }
+  // season names slide along their slice to stay on screen (and clear of the phone panel)
+  const hv = Math.asin(Math.min(1, (view.W / 2 - 16) / (657 * st.k))) * 180 / Math.PI, cur = -st.th;
+  for (const L of labels) if (L.s0 !== null) {
+    const lo = Math.max(L.s0 + L.hw, cur - hv + L.hw), hi = Math.min(L.s1 - L.hw, cur + hv - L.hw);
+    const a = lo <= hi ? Math.min(hi, Math.max(lo, L.mid)) : L.mid;
+    if (Math.abs(a - L.r) > .05) {
+      const [x, y] = dir(a).map(v => f1(v * 657));
+      L.r = a; L.x = x; L.y = y; L.f = null;
+      L.el.setAttribute('x', x); L.el.setAttribute('y', y);
+    }
+  }
   for (const L of labels) {
     const flip = Math.abs(ndiff(L.r + st.th)) > 90;
     if (flip !== L.f) { L.f = flip; L.el.setAttribute('transform', `rotate(${L.r + (flip ? 180 : 0)} ${L.x} ${L.y})`); }
@@ -944,7 +958,7 @@ function unitName(lv, dn) {
 }
 function paintHub(cy) {
   const dn = selDn, key = level + dn + (cy > 70);
-  const T = turnOf(dn); $('selday').setAttribute('d', sector(R.dayIn, R.rim, angT(T), angT(turnOf(dn + 1))));
+  const T = turnOf(dn); $('selday').setAttribute('d', sector(R.dayIn, R.dayOut, angT(T), angT(turnOf(dn + 1))));
   if (key === hubKey) return; hubKey = key;
   const t = ymd(dn);
   $('h1').textContent = WD[t.wd]; $('h2').textContent = t.d; $('h3').textContent = MONTHS[t.m]; $('h4').textContent = t.y;
@@ -1155,7 +1169,8 @@ function panelDay(d, dn, multiSet) {
 }
 function fitLine(el, max, min) {      // one line, never wrapping: shrink the type until it fits
   let f = max; el.style.fontSize = f + 'px';
-  while (el.scrollWidth > el.clientWidth + 1 && f > min) { f -= 1; el.style.fontSize = f + 'px'; }
+  const over = () => el.scrollWidth > el.clientWidth + 1 || [...el.children].some(c => c.scrollWidth > c.clientWidth + 1);
+  while (over() && f > min) { f -= 1; el.style.fontSize = f + 'px'; }
 }
 function glide() {
   const inner = $('panel').querySelector('.dl-in');
