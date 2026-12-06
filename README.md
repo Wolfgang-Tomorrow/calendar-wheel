@@ -6,7 +6,7 @@ bottom. The interactive page turns through any year; Python also draws a static 
 
 ## Use (iPhone or Mac)
 - **Spin through time:** on a phone, drag the wheel round with one finger (with a mouse, start
-  sideways, then circle). Keep circling to spin forward or back. Lift to stop; the wheel settles on a whole day and the hub follows as you go.
+  sideways, then circle). Keep circling to spin forward or back. Flick and it keeps turning, slowing like a real dial; touch to stop. It always settles on a whole day and the hub follows as you go.
   One circle is 14 days at Day zoom, 49 at Week, 120 at Month, 240 at Season and a year at Year.
   Trackpad: two-finger sideways scroll, 30 px per day; keys ← →.
 - **Zoom:** on a phone, pinch: every 35% spread or squeeze snaps one level (Day, Week, Month,

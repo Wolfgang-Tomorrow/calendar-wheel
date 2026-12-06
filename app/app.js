@@ -530,6 +530,9 @@ function onMove(e) {
   if (g.mode === 'time') {
     const a = fingerAng(x, y, g.piv), d = ndiff(a - g.last); g.last = a;
     st.th += d * DAYS_PER_CIRCLE[level] / 365.25;
+    const now = performance.now();
+    (g.hist = g.hist || []).push([now, st.th]);
+    while (g.hist.length > 2 && now - g.hist[0][0] > 100) g.hist.shift();
     const dn = curDn();
     if (dn !== selDn) { selDn = dn; hubKey = ''; }
     draw();
@@ -552,7 +555,28 @@ function onUp(e) {
   if (e.pointerId !== g.id) return;
   const G = g; g = null;
   if (G.mode === 'tap') return performance.now() - G.t0 < 450 && G.src.id === 'panel' && tap(e.clientX, e.clientY, G.src, G.target);
-  if (G.mode === 'time') goTo(level, selDn, 160);
+  if (G.mode === 'time') fling(G.hist || []);
+}
+// Momentum: after a quick flick the wheel keeps turning and slows down like a real dial,
+// the date following along, then settles on a whole day. Touching the wheel again stops it.
+function fling(hist) {
+  const last = hist[hist.length - 1], first = hist[0];
+  const dt = last && first ? last[0] - first[0] : 0;
+  let v = dt > 8 && performance.now() - last[0] < 60 ? (last[1] - first[1]) / dt : 0;   // degrees per ms
+  const vmax = 3; v = Math.max(-vmax, Math.min(vmax, v));
+  if (Math.abs(v) < .03 || matchMedia('(prefers-reduced-motion: reduce)').matches) return goTo(level, selDn, 160);
+  stop();
+  let t0 = performance.now();
+  const stepF = now => {
+    const ms = Math.min(40, now - t0); t0 = now;
+    st.th += v * ms; v *= Math.exp(-ms / 350);
+    const dn = curDn();
+    if (dn !== selDn) { selDn = dn; hubKey = ''; }
+    render();
+    if (Math.abs(v) > .012) anim = requestAnimationFrame(stepF);
+    else { anim = null; goTo(level, selDn, 220); }
+  };
+  anim = requestAnimationFrame(stepF);
 }
 for (const el of [S, $('panel')]) {
   el.addEventListener('pointerdown', onDown);
