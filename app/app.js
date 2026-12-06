@@ -263,15 +263,22 @@ const curT = () => -st.th / (set.dir * 360);
 const curDn = () => dnFromTurn(curT() + 1e-9);
 const centre = () => [view.ax, view.ay - st.k * R.rim];
 
+// Wide screens (Mac, iPad landscape): the detail panel docks on the right and the wheel uses the
+// space beside it; zoom levels are fitted to a width no wider than the screen is tall.
+const isWide = () => innerWidth >= 900 && innerHeight >= 560;
 function measure() {
-  const sb = $('safe').getBoundingClientRect().height;
-  view = { W: innerWidth, H: innerHeight, ax: innerWidth / 2, ay: innerHeight - sb - 34 };
+  const sb = $('safe').getBoundingClientRect().height, wide = isWide();
+  const dock = wide && !$('panel').classList.contains('hidden') ? Math.min(420, innerWidth * .32) + 24 : 0;
+  const W = innerWidth - dock;
+  view = { W, H: innerHeight, ax: W / 2, ay: innerHeight - sb - (wide ? 44 : 34), fw: Math.min(W, innerHeight * 1.3), wide };
+  document.body.classList.toggle('wide', wide);
 }
 function kOf(lv) {
-  if (lv === 'year') return (view.W - 16) / 2080;
+  if (lv === 'year') return Math.min(view.W - 16, (view.ay - 76) * 1.03) / 2080;
   const a = SPAN_DAYS[lv] / 365.25 * 360;
-  return Math.min(view.W * .96 / (2 * R.rim * Math.sin(rad(a / 2))), 9);
+  return Math.min(view.fw * .96 / (2 * R.rim * Math.sin(rad(a / 2))), 14);
 }
+function relayout(ms = 300) { measure(); hubKey = ''; built = null; goTo(level, selDn, ms); }
 // the cursor always rests on the middle of the selected day, at every zoom level
 const snapTurn = (lv, dn) => (turnOf(dn) + turnOf(dn + 1)) / 2;
 const thOf = T => -angT(T);
@@ -530,6 +537,7 @@ function showPanel(on) {
   p.classList.toggle('hidden', !open); $('more').classList.toggle('on', open);
   $('more').setAttribute('aria-expanded', open);
   if (open) paintPanel();
+  if (isWide()) relayout();
 }
 
 // ---------------------------------------------------------------- detail panel (follows the zoom level)
@@ -684,6 +692,6 @@ function start() {
   if (location.search.includes('signedin')) history.replaceState(null, '', location.pathname);
   loadAccount().then(() => syncEvents(true));
 }
-addEventListener('resize', () => { measure(); st.k = kOf(level); hubKey = ''; render(); });
+addEventListener('resize', () => relayout(1));
 start();
 window.wheelState = () => ({ level, selDn, T: curT() });
