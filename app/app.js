@@ -12,6 +12,7 @@ const WD = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 
 const PLACES = {
   lisbon: { name: 'Lisbon', lat: 38.7223, lon: -9.1393, tz: 'Europe/Lisbon' },
   porto: { name: 'Porto', lat: 41.1579, lon: -8.6291, tz: 'Europe/Lisbon' },
+  tavira: { name: 'Tavira', lat: 37.1273, lon: -7.6506, tz: 'Europe/Lisbon' },
   faro: { name: 'Faro', lat: 37.0194, lon: -7.9322, tz: 'Europe/Lisbon' },
   funchal: { name: 'Funchal', lat: 32.6669, lon: -16.9241, tz: 'Atlantic/Madeira' },
   pdelgada: { name: 'Ponta Delgada', lat: 37.7412, lon: -25.6756, tz: 'Atlantic/Azores' },
@@ -19,7 +20,7 @@ const PLACES = {
 const CFG = window.WHEEL_CFG || { api: null };
 
 // ---------------------------------------------------------------- settings
-const DEFAULTS = { weekStart: 'mon', dir: -1, place: 'lisbon', holidays: 'pt', seasons: 'astro', moon: true, weekend: true, theme: 'auto', refresh: 15, hiddenCals: [] };
+const DEFAULTS = { weekStart: 'mon', dir: -1, place: 'tavira', holidays: 'pt', usHolidays: true, seasons: 'astro', moon: true, weekend: true, theme: 'auto', refresh: 15, hiddenCals: [] };
 let set = { ...DEFAULTS };
 try { Object.assign(set, JSON.parse(localStorage.getItem('wheel.settings') || '{}')); } catch (e) { /* storage unavailable */ }
 const saveSettings = () => { try { localStorage.setItem('wheel.settings', JSON.stringify(set)); } catch (e) { /* ignore */ } };
@@ -59,11 +60,18 @@ function easter(y) {
 }
 const holCache = {};
 function holidays(y) {
-  const key = y + set.holidays;
+  const key = y + set.holidays + set.usHolidays;
   if (holCache[key]) return holCache[key];
   const H = {};
+  // two holiday sets can share a day (New Year, Christmas): keep one name when they mean the same day
+  const add = (dn, pt, en, off = true) => {
+    const h = H[dn];
+    if (!h) H[dn] = [pt, en, off];
+    else if (h[1] !== en && h[1] !== pt) H[dn] = [h[0] + ' · ' + pt, h[1] + ' · ' + en, h[2] || off];
+    else h[2] = h[2] || off;
+  };
   if (set.holidays !== 'none') {
-    const e = easter(y), add = (dn, pt, en, off = true) => { H[dn] = [pt, en, off]; };
+    const e = easter(y);
     add(dnOf(y, 0, 1), 'Ano Novo', "New Year's Day");
     add(e - 47, 'Carnaval', 'Carnival (optional)', false);
     add(e - 2, 'Sexta-feira Santa', 'Good Friday');
@@ -80,6 +88,24 @@ function holidays(y) {
     add(dnOf(y, 11, 25), 'Natal', 'Christmas Day');
     if (set.holidays === 'pt-lisbon') add(dnOf(y, 5, 13), 'Santo António', 'Lisbon municipal holiday');
     if (set.holidays === 'pt-porto') add(dnOf(y, 5, 24), 'São João', 'Porto municipal holiday');
+  }
+  if (set.usHolidays) {
+    // US federal holidays. They count as days off only when Portugal's are switched off.
+    const off = set.holidays === 'none';
+    const nth = (m, wd, n) => { const f = dnOf(y, m, 1); return f + (wd - ymd(f).wd + 7) % 7 + 7 * (n - 1); };
+    const last = (m, wd) => { const l = dnOf(y, m + 1, 0); return l - (ymd(l).wd - wd + 7) % 7; };
+    const us = (dn, en) => add(dn, en, 'US federal holiday', off);
+    us(dnOf(y, 0, 1), "New Year's Day");
+    us(nth(0, 0, 3), 'Martin Luther King Jr. Day');
+    us(nth(1, 0, 3), "Presidents' Day");
+    us(last(4, 0), 'Memorial Day');
+    us(dnOf(y, 5, 19), 'Juneteenth');
+    us(dnOf(y, 6, 4), 'Independence Day');
+    us(nth(8, 0, 1), 'Labor Day');
+    us(nth(9, 0, 2), 'Columbus Day');
+    us(dnOf(y, 10, 11), 'Veterans Day');
+    us(nth(10, 3, 4), 'Thanksgiving');
+    us(dnOf(y, 11, 25), 'Christmas Day');
   }
   return (holCache[key] = H);
 }
@@ -439,17 +465,31 @@ function goTo(lv, dn, ms) {
 const step = n => goTo(level, selDn + n, 220);
 function zoomStep(n) { const i = Math.max(0, Math.min(4, LEVELS.indexOf(level) + n)); if (LEVELS[i] !== level) goTo(LEVELS[i], selDn, 1); }
 
-// ---------------------------------------------------------------- gestures: sideways = time, up/down = zoom
+// ---------------------------------------------------------------- gestures
+// Touch (phone): one finger drags the wheel round (any direction, follows the finger in circles,
+// ends on lift, settles on a whole day); two fingers pinch to zoom, one snapped level per step.
+// Mouse/pen: drag sideways then circle for time, drag up/down for zoom.
 let g = null;
+const pts = new Map();                       // touch points down on the wheel or panel
+const PINCH_STEP = Math.log(1.35);           // spread or squeeze by 35% = one zoom level
+const pinchDist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
 function onDown(e) {
   if (e.target.closest('button,select,input,label,a') && !e.target.closest('[data-dn]')) return;
-  if (g) return;
+  const touch = e.pointerType === 'touch';
+  if (touch) {
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+    if (pts.size === 2) {                    // second finger: stop spinning, start pinching
+      if (g && g.mode === 'time') { selDn = curDn(); goTo(level, selDn, 160); }
+      g = { mode: 'pinch', d0: pinchDist(), n: 0, lv0: LEVELS.indexOf(level) };
+      return;
+    }
+    if (pts.size > 2 || g) return;
+  } else if (g) return;
   stop();
-  e.currentTarget.setPointerCapture(e.pointerId);
-  g = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), mode: 'tap', k0: st.k, th0: st.th, T0: curT(), lv0: level, src: e.currentTarget, target: e.target, hist: [] };
+  if (!touch) e.currentTarget.setPointerCapture(e.pointerId);
+  g = { id: e.pointerId, touch, x0: e.clientX, y0: e.clientY, t0: performance.now(), mode: 'tap', src: e.currentTarget, target: e.target };
 }
-// Time: starts with a sideways move, then follows the finger round in circles so you can keep
-// spinning; ends on lift and settles on the nearest day. Zoom: each 60 px up/down snaps one level.
 const DAYS_PER_CIRCLE = { day: 14, week: 49, month: 120, season: 240, year: 365.25 };
 function pivot() {
   const [cx, cy] = centre();
@@ -457,11 +497,23 @@ function pivot() {
 }
 const fingerAng = (x, y, p) => Math.atan2(-(x - p[0]), y - p[1]) * 180 / Math.PI;
 function onMove(e) {
-  if (!g || e.pointerId !== g.id) return;
+  if (pts.has(e.pointerId)) pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (!g) return;
+  if (g.mode === 'pinch') {
+    if (pts.size < 2) return;
+    const n = Math.trunc(Math.log(pinchDist() / g.d0) / PINCH_STEP);   // + = spread = zoom in
+    if (n !== g.n) {
+      g.n = n;
+      const i = Math.max(0, Math.min(4, g.lv0 - n));
+      if (LEVELS[i] !== level) goTo(LEVELS[i], selDn, 1);
+    }
+    return;
+  }
+  if (e.pointerId !== g.id) return;
   const x = e.clientX, y = e.clientY, dx = x - g.x0, dy = y - g.y0;
   if (g.mode === 'tap' && Math.hypot(dx, dy) > 10) {
-    g.mode = Math.abs(dx) > Math.abs(dy) ? 'time' : 'zoom';
-    g.piv = pivot(); g.last = fingerAng(x, y, g.piv); g.zy = 0;
+    g.mode = g.touch || Math.abs(dx) > Math.abs(dy) ? 'time' : 'zoom';
+    g.piv = pivot(); g.last = fingerAng(g.touch ? g.x0 : x, g.touch ? g.y0 : y, g.piv); g.zy = 0;
   }
   if (g.mode === 'time') {
     const a = fingerAng(x, y, g.piv), d = ndiff(a - g.last); g.last = a;
@@ -479,7 +531,13 @@ function onMove(e) {
   }
 }
 function onUp(e) {
-  if (!g || e.pointerId !== g.id) return;
+  pts.delete(e.pointerId);
+  if (!g) return;
+  if (g.mode === 'pinch' || g.mode === 'done') {   // after a pinch, wait for every finger to lift
+    g = pts.size ? { mode: 'done' } : null;
+    return;
+  }
+  if (e.pointerId !== g.id) return;
   const G = g; g = null;
   if (G.mode === 'tap') return performance.now() - G.t0 < 450 && G.src.id === 'panel' && tap(e.clientX, e.clientY, G.src, G.target);
   if (G.mode === 'time') goTo(level, selDn, 160);
@@ -616,7 +674,8 @@ function openSettings() {
     ${sel('weekStart', 'Week starts on', [['mon', 'Monday (ISO weeks)'], ['sun', 'Sunday']])}
     ${sel('dir', 'Dates run', [[-1, 'Anticlockwise'], [1, 'Clockwise']])}
     ${sel('seasons', 'Seasons', [['astro', 'Astronomical'], ['meteo', 'Meteorological']])}
-    ${sel('holidays', 'Holidays', [['pt', 'Portugal'], ['pt-lisbon', 'Portugal + Lisbon'], ['pt-porto', 'Portugal + Porto'], ['none', 'None']])}
+    ${sel('holidays', 'Portugal holidays', [['pt', 'National'], ['pt-lisbon', 'National + Lisbon'], ['pt-porto', 'National + Porto'], ['none', 'Off']])}
+    ${chk('usHolidays', 'US holidays')}
     ${sel('place', 'Sun times for', Object.entries(PLACES).map(([k, v]) => [k, v.name]))}
     <h3>Wheel</h3>
     ${chk('moon', 'Moon phases')}${chk('weekend', 'Shade weekends')}
