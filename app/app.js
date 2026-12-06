@@ -238,8 +238,11 @@ function expandEvents() {
       const d0 = e.allDay ? Math.round(s / DAY) : (p => dnOf(p.year, p.month - 1, p.day))(localParts(s));
       const d1 = e.allDay ? Math.round(en / DAY) - 1 : (p => dnOf(p.year, p.month - 1, p.day))(localParts(Math.max(s, en - 1)));
       const ev = { ...e, s, en, cal: id, color: cal.color };
-      for (let dn = d0; dn <= Math.max(d0, d1) && dn - d0 < 60; dn++) (map[dn] = map[dn] || []).push(ev);
-      if (d1 > d0) spans.push({ d0, d1: Math.min(d1, d0 + 365), ev });
+      // multi-day only when it spans days AND lasts 36 hours or more; a shorter event that crosses
+      // midnight (a late party, a night flight) stays a single-day event on the day it starts
+      const multi = d1 > d0 && en - s >= 36 * 36e5, last = multi ? d1 : d0;
+      for (let dn = d0; dn <= last && dn - d0 < 60; dn++) (map[dn] = map[dn] || []).push(ev);
+      if (multi) spans.push({ d0, d1: Math.min(d1, d0 + 365), ev });
       n++;
     }
   }
