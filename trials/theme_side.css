@@ -1,0 +1,24 @@
+@import url('https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Inter+Tight:wght@400;500;600&display=swap');
+/* Trial C · Side wheel: white page, blue-black ink, season colours as fine lines */
+:root{--bg:#ffffff;--ink:#14284a;--accent:#1463ff;--panel:#f4f6fa;--chip:rgba(244,246,250,.92);--line2:rgba(20,40,74,.15);--wk:rgba(20,40,74,.06);
+--ui:'Inter Tight',system-ui,sans-serif;--num:'Newsreader',Georgia,serif;--head:500 25px/1.08 'Newsreader',Georgia,serif}
+.rim{fill:none;stroke:#14284a;stroke-width:1.5}
+.ring circle{fill:none;stroke:#14284a;stroke-width:.7}
+.tick{fill:none;stroke:#14284a;stroke-width:.55}
+.tick.mon{stroke-width:1}
+.wline{stroke:#14284a;stroke-width:.55;fill:none}
+.mline{stroke:#14284a;stroke-width:1.2;fill:none}
+.sline{stroke:#14284a;stroke-width:1.5;fill:none}
+.ystart{stroke:#1463ff;stroke-width:2;fill:none}
+.wkend{fill:rgba(20,40,74,.05)}
+.holfill{fill:rgba(20,99,255,.14)}
+.mseg{fill:none}
+.sseg{fill:none}.s-winter{fill:rgba(70,130,220,.08)}.s-spring{fill:rgba(90,180,120,.08)}.s-summer{fill:rgba(240,170,60,.1)}.s-autumn{fill:rgba(200,100,60,.08)}
+.moon{stroke:#14284a;stroke-width:1}.moon.full{fill:#fff}.moon.new{fill:#14284a}
+.dnum{fill:#14284a}.dnum.we{fill:#6b7a93}.dnum.hol{fill:#1463ff;font-weight:500}
+.dwd{fill:#8693a8;font-family:'Inter Tight',sans-serif}.dwd.we{fill:#aab4c4}
+.wlab{fill:#14284a;font-family:'Inter Tight',sans-serif;font-weight:500}
+.mmark{fill:#6b7a93;font-family:'Inter Tight',sans-serif}
+.mlab{fill:#14284a;font-style:italic}
+.slab{fill:#14284a}
+.hubyear{fill:#14284a}

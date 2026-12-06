@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>__TITLE__</title>
+<style>
+/* VOICE  quiet, exact, a drawing instrument rather than an app
+   IDEA   a printed year-wheel / volvelle you can turn and loupe into
+   PICTURE the wheel itself, edge to edge; the reading window is a hairline cursor
+   COLOUR and TYPE set per trial in the theme block below
+   LAYOUT readout on top, wheel fills the screen, level chips at the bottom */
+__THEME_CSS__
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:var(--ui)}
+body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#stage{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#stage path,#stage circle,#stage line{vector-effect:non-scaling-stroke}
+#stage text{text-anchor:middle;dominant-baseline:central;font-family:var(--num)}
+.dnum{font-size:13px}.dwd{font-size:9px}.wlab{font-size:20px}.mmark{font-size:11px}
+.mlab{font-size:34px}.slab{font-size:44px}.hubyear{font-size:110px}
+.dnum,.dwd,.wlab,.mmark{display:none}
+#stage.zd .dnum,#stage.zw .dwd,#stage.zk .wlab,#stage.zm .mmark{display:inline}
+#sel{fill:var(--accent);fill-opacity:.16;stroke:var(--accent);stroke-width:2}
+#cursor{stroke:var(--accent);stroke-width:1.5;stroke-opacity:.8}
+#cursorcap{fill:var(--accent)}
+header{position:absolute;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 10px) 18px 14px;background:linear-gradient(var(--bg) 72%,transparent);pointer-events:none;z-index:2}
+#ro1{display:block;font:var(--head);line-height:1.05;letter-spacing:-.01em}
+#ro2{display:block;font-size:14px;opacity:.72;margin-top:3px;font-variant-numeric:tabular-nums}
+nav{position:absolute;left:0;right:0;bottom:0;display:flex;gap:6px;align-items:center;justify-content:center;padding:8px 10px calc(env(safe-area-inset-bottom) + 10px);z-index:2;pointer-events:none}
+nav button{pointer-events:auto;font:500 15px/1 var(--ui);color:var(--ink);background:var(--chip);border:1px solid var(--line2);border-radius:22px;min-height:44px;min-width:44px;padding:0 13px}
+nav button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+nav button:focus-visible,.sheet button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+nav .step{font-size:20px;padding:0}
+nav .step[disabled]{opacity:.3}
+.sheet{position:absolute;z-index:5;background:var(--panel);color:var(--ink);box-shadow:0 10px 40px rgba(0,0,0,.25);overflow:auto;-webkit-overflow-scrolling:touch;transition:transform .32s cubic-bezier(.2,.8,.2,1),opacity .2s;touch-action:pan-y}
+.sheet-top .sheet{left:0;right:0;top:0;max-height:64%;border-radius:0 0 18px 18px;padding:calc(env(safe-area-inset-top) + 12px) 18px 18px}
+.sheet-top .sheet.hidden{transform:translateY(-105%)}
+.sheet-bottom .sheet{left:0;right:0;bottom:0;max-height:64%;border-radius:18px 18px 0 0;padding:16px 18px calc(env(safe-area-inset-bottom) + 18px)}
+.sheet-bottom .sheet.hidden{transform:translateY(105%)}
+.sheet-left .sheet{left:0;top:0;bottom:0;width:min(86%,420px);border-radius:0 18px 18px 0;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 16px)}
+.sheet-left .sheet.hidden{transform:translateX(-105%)}
+.sheet .bar{display:flex;align-items:flex-start;gap:8px}
+.sheet .bar h2{flex:1;margin:0;font:var(--head);line-height:1.08;text-wrap:balance}
+.sheet .bar button{flex:none;width:40px;height:40px;border-radius:20px;border:1px solid var(--line2);background:transparent;color:var(--ink);font-size:18px}
+.sheet .sub{margin:4px 0 12px;opacity:.75;font-size:15px}
+.sheet dl{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;margin:0 0 12px;font-size:15px}
+.sheet dt{opacity:.62}.sheet dd{margin:0;font-variant-numeric:tabular-nums}
+.sheet a,.sheet .lk{color:var(--accent);text-decoration:none;cursor:pointer;background:none;border:0;padding:0;font:inherit}
+.sheet h3{font-size:13px;font-weight:600;opacity:.62;margin:14px 0 6px}
+.sheet ul{list-style:none;margin:0;padding:0}
+.sheet li{display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--line2);font-size:15px}
+.sheet li .k{width:5.6em;flex:none;opacity:.75;font-variant-numeric:tabular-nums}
+.hol{color:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center;font-size:14px}
+.grid span{padding:4px 0;opacity:.55;font-size:12px}
+.grid button{min-height:38px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-variant-numeric:tabular-nums}
+.grid button.we{background:var(--wk)}
+.grid button.h{color:var(--accent);font-weight:700}
+.note{font-size:12.5px;opacity:.6;margin-top:14px}
+@media (prefers-reduced-motion:reduce){.sheet{transition:none}}
+</style>
+</head>
+<body class="v-__VARIANT__">
+<svg id="stage" xmlns="http://www.w3.org/2000/svg" aria-label="Calendar wheel __YEAR__">
+  <g id="wheel">
+__SVG__
+    <path id="sel" d=""/>
+    <g id="hub"><text class="hubyear" x="0" y="0">__YEAR__</text></g>
+  </g>
+  <g id="hud"><line id="cursor"/><circle id="cursorcap" r="4"/></g>
+</svg>
+<header><b id="ro1">__YEAR__</b><span id="ro2">Pinch to zoom · drag to turn · tap for detail</span></header>
+<nav>
+  <button class="step" id="prev" aria-label="Previous">‹</button>
+  <button data-lv="year">Year</button><button data-lv="season">Season</button><button data-lv="month">Month</button><button data-lv="week">Week</button>
+  <button class="step" id="next" aria-label="Next">›</button>
+</nav>
+<section id="sheet" class="sheet hidden" aria-live="polite"></section>
+<script>const DATA=__DATA__;const CFG=__CFG__;</script>
+<script>
+{
+__JS__
+}
+</script>
+</body>
+</html>

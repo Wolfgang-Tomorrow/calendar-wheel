@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#fbfbf9">
+<title>Calendar Wheel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500;600&display=swap">
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<div id="safe"></div>
+<svg id="stage" xmlns="http://www.w3.org/2000/svg" aria-label="Calendar wheel">
+  <g id="wheel">
+    <g class="ring"><circle r="900"/><circle r="800"/><circle r="740"/><circle r="560"/><circle r="380"/></g>
+    <circle class="rim" r="1000"/>
+    <g id="win"></g>
+    <path id="selday" d=""/>
+    <g id="hub">
+      <text id="h1" class="hw" x="0" y="-175"></text>
+      <text id="h2" class="hd" x="0" y="-45"></text>
+      <text id="h3" class="hm" x="0" y="90"></text>
+      <text id="h4" class="hy" x="0" y="160"></text>
+      <text id="h5" class="hl" x="0" y="225"></text>
+    </g>
+  </g>
+  <path id="cursor" d=""/>
+</svg>
+<div id="top" aria-live="polite"></div>
+<button id="gear" class="round" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/><circle cx="12" cy="12" r="6.6"/></svg></button>
+<button id="today" class="round" aria-label="Go to today"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.4"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/></svg></button>
+<button id="more" class="round" aria-label="Show details" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+<section id="panel" class="hidden" aria-live="polite"></section>
+<section id="settings" class="hidden"></section>
+<script>/*__CFG__*/</script>
+<script>
+{
+/*__JS__*/
+}
+</script>
+</body>
+</html>
