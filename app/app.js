@@ -1,11 +1,11 @@
 // Calendar wheel, Clock design. Draws any year in the browser.
-// Wheel coordinates: rim radius 1000, angle 0 at the bottom, positive = clockwise on screen.
+// Wheel coordinates: rim radius 975, angle 0 at the bottom, positive = clockwise on screen.
 // A date's place on the wheel is its "turn" T = (year - 2000) + dayOfYear / daysInYear,
 // so years join seamlessly and spinning carries on into the past and future.
 const $ = id => document.getElementById(id);
 const SVGNS = 'http://www.w3.org/2000/svg';
 // outside in: multi-day events (dayOut..rim), days, months, seasons, hub
-const R = { rim: 1000, dayOut: 900, dayIn: 852, monthIn: 759, seasonIn: 579 };
+const R = { rim: 975, dayOut: 900, dayIn: 852, monthIn: 759, seasonIn: 579 };
 // Zoom levels, closest first; each shows roughly twice the days of the one before.
 // The phone leaves out the closest one (too close on a small screen).
 const ALL_LEVELS = ['day', 'week', 'fortnight', 'month', 'twomonths', 'season', 'year'];
@@ -314,7 +314,7 @@ function measure() {
   document.body.classList.toggle('wide', wide);
 }
 function kOf(lv) {
-  if (lv === 'year') return Math.min(view.W - 16, (view.ay - 76) * 1.03) / 2080;
+  if (lv === 'year') return Math.min(view.W - 16, (view.ay - 76) * 1.03) / 2030;
   const a = SPAN_DAYS[lv] / 365.25 * 360;
   return Math.min(view.fw * .96 / (2 * R.rim * Math.sin(rad(a / 2))), 14);
 }
