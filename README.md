@@ -87,3 +87,6 @@ as above, output directory `site`, KV binding `CONNECTIONS`.
 Public, no sign-in: `GET /tides?port=21&start=YYYY-MM-DD` (one week of official tide times, cached a week).
 `functions/_lib/ics.js` reads iCalendar data and expands repeating events (RRULE, EXDATE, moved instances);
 the build also puts it in the page, which does the expanding on the device.
+
+## License
+MIT. See [LICENSE](LICENSE).
