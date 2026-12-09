@@ -57,7 +57,8 @@
 <section id="panel" aria-live="polite"></section>
 <div id="evsheet" class="hidden" role="dialog" aria-modal="true"><div class="card"></div></div>
 
-<div id="hint">Drag the wheel round to move through days; flick to let it spin.<br>Scroll sideways to turn it, pinch or scroll up and down to zoom.<br>Keys: ← → day · ↑ ↓ zoom · T today<br>Tap an event for details; hold it to open it in your calendar.</div>
+<button id="info" class="round" aria-label="How to use the wheel" aria-controls="hint"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".5" style="fill:currentColor"/></svg></button>
+<div id="hint" class="hidden" role="dialog" aria-label="How to use the wheel"><button class="x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button>Drag the wheel round to move through days; flick to let it spin.<br>Scroll sideways to turn it, pinch or scroll up and down to zoom.<br>Keys: ← → day · ↑ ↓ zoom · T today<br>Tap an event for details; hold it to open it in your calendar.</div>
 <section id="settings" class="hidden"></section>
 <script>/*__CFG__*/</script>
 <script>
