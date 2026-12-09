@@ -4,7 +4,18 @@ A circular line-drawing calendar. The year is a wheel: day ticks on the rim, the
 month marks, month segments, seasons, and a hub that shows the selected date. Jan 1 sits at the
 bottom. The interactive page turns through any year; Python also draws a static wheel for print.
 
+Try it at https://calendar-wheel.wolfgang-tomorrow.workers.dev. The story behind it, and how it was
+built with Claude in a Sunday: [The Wheel of Time, Sort Of](https://wolfgangtomorrow.substack.com/p/the-wheel-of-time-sort-of)
+on Wolfgang Tomorrow.
+
+![The Calendar Wheel on a laptop at year zoom: the year as rings of days, months and seasons, multi-day events as colored arcs on the rim, and the detail panel docked on the right](docs/screenshots/wheel-laptop-year.png)
+
 ## Use (iPhone or Mac)
+
+![The phone at month zoom in light mode, and one zoom level out in dark mode](docs/screenshots/wheel-phone-month-and-dark.png)
+
+Screenshots use sample events.
+
 - **Spin through time:** drag the wheel round with one finger, or with the mouse on a Mac. Keep circling to spin forward or back. Flick and it keeps turning, slowing like a real dial; touch to stop. It always settles on a whole day and the hub follows as you go.
   One circle is 14 days at Day zoom, 49 at Week, 120 at Month, 240 at Season and a year at Year.
   Trackpad: two-finger sideways scroll turns it the same way (30 px per day at Day zoom, faster when zoomed out); keys ← →.
