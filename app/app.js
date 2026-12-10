@@ -777,7 +777,7 @@ $('panel').addEventListener('wheel', e => {
 
 addEventListener('keydown', e => {
   if (e.target.closest('select,input')) return;
-  if (e.key === 'Escape') { closeSettings(); closeEvent(); }
+  if (e.key === 'Escape') { closeSettings(); closeEvent(); showHelp(false); }
   if (e.key === 'ArrowRight') step(1);
   if (e.key === 'ArrowLeft') step(-1);
   if (e.key === 'ArrowUp') zoomStep(1);
@@ -788,6 +788,15 @@ addEventListener('keydown', e => {
 // ---------------------------------------------------------------- buttons
 $('today').addEventListener('click', () => goTo(level, todayDn(), 600));
 $('gear').addEventListener('click', openSettings);
+// Help card (wide screens): opens by itself the first time, closes with its ×, reopens with ⓘ.
+function showHelp(on) {
+  $('hint').classList.toggle('hidden', !on);
+  $('info').setAttribute('aria-expanded', on);
+  if (!on) try { localStorage.setItem('wheel.helpSeen', '1'); } catch (e) { /* ignore */ }
+}
+$('info').addEventListener('click', () => showHelp($('hint').classList.contains('hidden')));
+$('hint').querySelector('.x').addEventListener('click', () => showHelp(false));
+try { if (!localStorage.getItem('wheel.helpSeen')) showHelp(true); } catch (e) { showHelp(true); }
 
 // ---------------------------------------------------------------- event details
 // Tap an event in the panel for everything about it; hold it to open it in your calendar app.
