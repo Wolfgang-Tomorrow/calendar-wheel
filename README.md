@@ -100,6 +100,8 @@ as above, output directory `site`, KV binding `CONNECTIONS`.
 - **New, changed and deleted events** go through the server to iCloud and are not kept there. The API only
   writes to calendars that iCloud lists for the person's own account. An edit reads the event fresh, changes only
   what was edited, and is refused if someone else changed it at that moment (`functions/_lib/editevent.js`).
+  The page shows the result at once, checks with iCloud straight away and again half a minute later, and until then
+  keeps its own version if a sync still answers with the older one.
 
 ## Claude and Duet
 The Worker is also a connector for Claude at `/mcp`, so Claude and Duet can show the wheel in the chat, list

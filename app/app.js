@@ -266,11 +266,33 @@ function expandEvents() {
   events = map; built = null; draw(); paintPanel(); refreshEvent();
   return n;
 }
+// What was just added, changed or deleted here stays as it is on the wheel, even when a sync answers with
+// an older picture: one that was already under way, or iCloud taking a moment to catch up.
+const LOCAL_MS = 30000;
+const localEdits = new Map();              // "conn calendar key" -> { at, item (null = deleted) }
+let syncAgain = false, laterSync = null;
+const editKey = (conn, cal, key) => conn + '\n' + cal + '\n' + key;
+async function applyLocal(conn, cal, key, item) {
+  const c = store.conns[conn];
+  if (!c) return;
+  const items = c.items[cal] = c.items[cal] || {};
+  if (item) items[key] = item; else delete items[key];
+  localEdits.set(editKey(conn, cal, key), { at: Date.now(), item });
+  await idb.set(storeKey(), store);
+}
+// redraw now, check with iCloud now, and once more when iCloud has surely caught up
+function refreshAfterEdit() {
+  expandedFor = null; expandEvents();
+  syncEvents(true);
+  clearTimeout(laterSync); laterSync = setTimeout(() => syncEvents(true), LOCAL_MS + 2000);
+}
 async function syncEvents(force) {
+  if (syncing && force) syncAgain = true;     // run once more when this one is done
   if (!CFG.api || !account || syncing) return;
   if (!account.connections.length) { evStatus = 'No calendars connected yet'; paintStatus(); return; }
   if (!force && Date.now() - lastSync < set.refresh * 6e4 * .9) return;
   syncing = true; evStatus = 'Checking for changes…'; paintStatus();
+  const began = Date.now();
   try {
     const r = await api('/sync', { method: 'POST', body: JSON.stringify({ state: store.state }) });
     if (r.status === 401) { account = null; paintAccount(); throw new Error('signed out'); }
@@ -288,17 +310,27 @@ async function syncEvents(force) {
         const items = ch.full ? {} : (cur.items[calId] || {});
         for (const k of ch.deleted || []) delete items[k];
         for (const [k, text] of Object.entries(ch.items || {})) items[k] = parseCalendar(text);
+        // keep recent changes made here; then forget this calendar's sync mark, so the next sync asks again
+        for (const [k, l] of localEdits) {
+          const [cn, cl, key] = k.split('\n');
+          if (cn !== id || cl !== calId || l.at + LOCAL_MS < began) continue;
+          if (l.item) items[key] = l.item; else delete items[key];
+          const had = ((store.state[id] || {}).cals || {})[calId];
+          if (c.state && c.state.cals) { if (had) c.state.cals[calId] = had; else delete c.state.cals[calId]; }
+        }
         cur.items[calId] = items;
         changed += (ch.deleted || []).length + Object.keys(ch.items || {}).length + (ch.full ? 1 : 0);
       }
       store.state[id] = c.state;
     }
+    for (const [k, l] of localEdits) if (l.at + LOCAL_MS < began) localEdits.delete(k);
     if (changed) { await idb.set(storeKey(), store); expandedFor = null; expandEvents(); }
     lastSync = Date.now();
     const total = Object.values(events).reduce((a, l) => a + l.length, 0);
     evStatus = `Up to date ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${changed ? changed + ' changes' : 'no changes'}` + errs.map(e => ' · ' + e).join('');
   } catch (err) { evStatus = 'Sync failed: ' + err.message; }
   syncing = false; paintStatus();
+  if (syncAgain) { syncAgain = false; syncEvents(true); }
 }
 // The same event in several calendars is shown once: from the primary calendar if it has it, else from
 // the first calendar in the list that does. "The same" = same start, and same title or same event ID.
@@ -1262,12 +1294,8 @@ async function changeEvent(method, e, body) {
   catch (_) { throw new Error('Couldn\'t reach the server. Check your connection, or sign in again in settings, then try again.'); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
-  const c = store.conns[conn.id], items = c && (c.items[cal] = c.items[cal] || {});
-  if (items) {
-    if (j.deleted || j.key !== e.key) delete items[e.key];
-    if (j.text) (body.to ? c.items[body.to] = c.items[body.to] || {} : items)[j.key] = parseCalendar(j.text);
-    await idb.set(storeKey(), store);
-  }
+  if (j.deleted || j.key !== e.key) await applyLocal(conn.id, cal, e.key, null);
+  if (j.text) await applyLocal(conn.id, body.to || cal, j.key, parseCalendar(j.text));
   return j;
 }
 const othersNote = e => (e.people || []).length ? 'Other people are on this event. iCloud may tell them about this.' : '';
@@ -1276,7 +1304,7 @@ function askDelete(e) {
   const go = scope => async () => {
     await changeEvent('DELETE', e, { scope });
     closeAdd(); closeEvent();
-    expandedFor = null; expandEvents(); syncEvents(true);
+    refreshAfterEdit();
   };
   const what = `"${e.title || '(no title)'}", ${whenText(e)}`;
   if (e.repeat && e.rid) askFirst('Delete repeating event?', [what, copiesNote(e), othersNote(e), 'This can\'t be undone here.'], [
@@ -1386,12 +1414,10 @@ function openAdd(old) {                      // old: the event to edit, or none 
       if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
       try { localStorage.setItem('wheel.lastCal', cal.id); } catch (_) { /* ignore */ }
       // show it now; the next sync brings the same item under the same key
-      const c = store.conns[cal.conn];
-      if (c) { (c.items[cal.cal] = c.items[cal.cal] || {})[j.key] = parseCalendar(j.text); await idb.set(storeKey(), store); }
+      await applyLocal(cal.conn, cal.cal, j.key, parseCalendar(j.text));
       if (form.isConnected) closeAdd();
       goTo(level, Math.floor(s / DAY), 400);
-      expandedFor = null; expandEvents();
-      syncEvents(true);
+      refreshAfterEdit();
     } catch (x) { if (form.isConnected) { err(x.message); saving(false); } }
   };
   sheet.classList.remove('hidden');
@@ -1418,11 +1444,10 @@ async function saveEdit(old, form, first, all, s, en, title, cal) {
     const j = await changeEvent('PUT', old, { scope, ...b });
     closeAdd();
     curEv = null;                                // find it again below: its time may have changed
-    expandedFor = null; expandEvents();
+    refreshAfterEdit();
     const list = allEvents.filter(x => x.cal === (newCal ? cal.id : old.cal) && x.key === j.key && x.uid === old.uid);
     const e = list.find(x => scope === 'one' && old.rid ? x.rid === old.rid : moved ? x.d0 === Math.floor(s / DAY) : x.s === old.s) || list[0];
     if (e) { if (shown(e)) showEvent(e); else closeEvent(); if (moved) goTo(level, e.d0, 400); } else closeEvent();
-    syncEvents(true);
   };
   if (newCal && old.rid) {                      // a series sits in one calendar as a whole
     if (moved && (all !== old.allDay || Math.floor(s / DAY) !== Math.floor(first.s / DAY)) || old.moved && Object.keys(b).length > 1) throw new Error('Changing the calendar applies to every event in the series, the other change to this one only. Save them one at a time.');
