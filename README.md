@@ -21,7 +21,8 @@ Screenshots use sample events.
   Trackpad: two-finger sideways scroll turns it the same way (30 px per day at Day zoom, faster when zoomed out); keys ← →.
 - **Zoom:** pinch: every 35% spread or squeeze snaps one level (Day, Week, Fortnight, Month, Two months,
   Season, Year; the phone starts at Week). On a Mac, pinch on the trackpad or scroll up and down; keys ↑ ↓. Zooming never pans or turns the wheel.
-- **Detail panel (+):** the same at every zoom: week, month, season and year on top; sunrise, sunset, daylight and moon; official high and low water times from the Instituto Hidrográfico for the nearest station to the chosen place (Tavira uses Vila Real de Santo António), fetched through the site's public `/tides`; multi-day events, then the 3 days before and after with their events; the selected day is bold in a red box, and the panel follows as you spin.
+- **Add an event (+):** title, all day or start and end time, and calendar, starting on the selected day. It is saved to iCloud, so it shows up in Apple Calendar too. Times are in the zone of the chosen place. The button appears once an iCloud account is connected; Google and iCal links are read-only.
+- **Detail panel:** the same at every zoom: week, month, season and year on top; sunrise, sunset, daylight and moon; official high and low water times from the Instituto Hidrográfico for the nearest station to the chosen place (Tavira uses Vila Real de Santo António), fetched through the site's public `/tides`; multi-day events, then the 3 days before and after with their events; the selected day is bold in a red box, and the panel follows as you spin.
 - **Header above the wheel:** at Season zoom on the phone the week, month, season, sun, moon, tides and ongoing events sit above the wheel, and only the day list scrolls inside it.
 - **Duplicates:** an event that is in several calendars (same start, and same title or event ID) shows once, from the *Primary calendar* chosen in settings, or else from the first calendar that has it.
 - **Past events:** on today or a later day, the wheel's arcs go back 30 days; turn to yesterday or earlier and all past events show.
@@ -94,9 +95,12 @@ as above, output directory `site`, KV binding `CONNECTIONS`.
 - iCloud can't push changes to a web page, so the page syncs when it opens, every 15 minutes (or
   hourly, or only by hand, in settings) and on **Refresh now**. Nothing about events is stored on
   the server.
+- **New events** go through the server to iCloud and are not kept there. The API only writes to
+  calendars that iCloud lists for the person's own account, and never changes or deletes other events.
 
 ## API (functions/)
 `GET /api/me` · `POST /api/connections` (iCloud, Google secret iCal address, or any iCal link) · `DELETE /api/connections/:id` · `POST /api/sync` ·
+`POST /api/events` (add an event to an iCloud calendar) ·
 `GET /api/login` · `GET /api/logout`.
 Public, no sign-in: `GET /tides?port=21&start=YYYY-MM-DD` (one week of official tide times, cached a week).
 `functions/_lib/ics.js` reads iCalendar data and expands repeating events (RRULE, EXDATE, moved instances);

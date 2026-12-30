@@ -772,7 +772,7 @@ for (const el of [S, $('panel')]) {
   el.addEventListener('pointercancel', onUp);
 }
 document.addEventListener('gesturestart', e => e.preventDefault());
-document.addEventListener('touchmove', e => { if (!e.target.closest('#settings,#evsheet .card')) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', e => { if (!e.target.closest('#settings,#evsheet .card,#addsheet .card')) e.preventDefault(); }, { passive: false });
 
 // taps on the wheel do nothing; in the detail panel a date opens that day
 function tap(x, y, src, target) {
@@ -816,7 +816,7 @@ $('panel').addEventListener('wheel', e => {
 
 addEventListener('keydown', e => {
   if (e.target.closest('select,input')) return;
-  if (e.key === 'Escape') { closeSettings(); closeEvent(); showHelp(false); }
+  if (e.key === 'Escape') { closeSettings(); closeEvent(); closeAdd(); showHelp(false); }
   if (e.key === 'ArrowRight') step(1);
   if (e.key === 'ArrowLeft') step(-1);
   if (e.key === 'ArrowUp') zoomStep(1);
@@ -886,6 +886,90 @@ function openInCalendar(e) {
   a.download = (e.title || 'event').replace(/[^\w -]+/g, '').slice(0, 40) + '.ics';
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
+
+// ---------------------------------------------------------------- new event
+// Saved straight to iCloud. Google and iCal links are read-only, so only iCloud calendars are offered.
+const canAdd = () => !!account && account.connections.some(c => c.type === 'caldav');
+function writableCals() {
+  const out = [];
+  for (const c of account ? account.connections : []) if (c.type === 'caldav')
+    for (const cal of (store.conns[c.id] || {}).calendars || []) if (!cal.readOnly) out.push({ id: c.id + ':' + cal.id, conn: c.id, cal: cal.id, name: cal.name });
+  return out;
+}
+// the primary calendar, else the one used last, else the first one shown on the wheel
+function defaultCal(cals) {
+  let last = null; try { last = localStorage.getItem('wheel.lastCal'); } catch (e) { /* ignore */ }
+  const has = id => cals.find(c => c.id === id);
+  return has(set.primaryCal) || has(last) || cals.find(c => !set.hiddenCals.includes(c.id)) || cals[0];
+}
+const isoDay = dn => new Date(dn * DAY).toISOString().slice(0, 10);
+function openAdd() {
+  const cals = writableCals(), sheet = $('addsheet');
+  if (!cals.length) {
+    sheet.innerHTML = '<div class="card"><h2>New event</h2><p class="note">Your iCloud calendars haven\'t loaded yet, or none of them can be changed. Try Refresh now in settings.</p><div class="acts"><button type="button" class="x">Close</button></div></div>';
+    sheet.querySelector('.x').onclick = closeAdd; sheet.classList.remove('hidden');
+    return;
+  }
+  const def = defaultCal(cals), uid = crypto.randomUUID();     // one id per form: trying again can't save it twice
+  // today: the next full hour; any other day: 9:00
+  const now = localParts(Date.now()), isToday = selDn === dnOf(now.year, now.month - 1, now.day);
+  const t0 = selDn * DAY + (isToday ? Math.min(now.hour + 1, 23) : 9) * 36e5, iso = ms => new Date(ms).toISOString();
+  sheet.innerHTML = `<form class="card" novalidate><h2>New event</h2>
+    <input id="a-title" type="text" placeholder="Title" aria-label="Title" maxlength="300" autocomplete="off" enterkeyhint="done">
+    <label class="row"><span>All day</span><input id="a-all" type="checkbox"></label>
+    <div class="row"><span>Starts</span><span class="dt"><input id="a-d0" type="date" aria-label="Start date" value="${isoDay(selDn)}"><input id="a-t0" type="time" aria-label="Start time" value="${iso(t0).slice(11, 16)}"></span></div>
+    <div class="row"><span>Ends</span><span class="dt"><input id="a-d1" type="date" aria-label="End date" value="${iso(t0 + 36e5).slice(0, 10)}"><input id="a-t1" type="time" aria-label="End time" value="${iso(t0 + 36e5).slice(11, 16)}"></span></div>
+    <label class="row"><span>Calendar</span><select id="a-cal">${cals.map(c => `<option value="${esc(c.id)}"${c === def ? ' selected' : ''}>${esc(c.name)}${set.hiddenCals.includes(c.id) ? ' (hidden on the wheel)' : ''}</option>`).join('')}</select></label>
+    <p class="note" id="a-note">Times are ${esc(place().name)} time.</p><p class="note err" id="a-err" role="alert"></p>
+    <div class="acts"><button type="submit" class="go">Add</button><button type="button" class="x">Cancel</button></div></form>`;
+  const wall = i => Date.parse(`${$('a-d' + i).value}T${$('a-all').checked ? '00:00' : $('a-t' + i).value}Z`);
+  // moving the start moves the end along, keeping the length
+  let len = 36e5;
+  const moved = () => { const s = wall(0); if (!isNaN(s)) { $('a-d1').value = iso(s + len).slice(0, 10); if (!$('a-all').checked) $('a-t1').value = iso(s + len).slice(11, 16); } };
+  const ended = () => { const l = wall(1) - wall(0); if (l >= 0) len = l; };
+  $('a-d0').onchange = $('a-t0').onchange = moved;
+  $('a-d1').onchange = $('a-t1').onchange = ended;
+  $('a-all').onchange = () => {
+    const all = $('a-all').checked;
+    $('a-t0').hidden = $('a-t1').hidden = $('a-note').hidden = all;
+    if (!all && wall(1) <= wall(0)) { len = 36e5; moved(); } else ended();
+  };
+  const form = sheet.querySelector('form');
+  form.querySelector('.x').onclick = closeAdd;
+  form.oninput = () => { $('a-err').textContent = ''; };
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const err = m => { $('a-err').textContent = m; }, all = $('a-all').checked, s = wall(0), en = wall(1);
+    const title = $('a-title').value.trim(), cal = cals.find(c => c.id === $('a-cal').value);
+    if (!title) { err('Give the event a title.'); $('a-title').focus(); return; }
+    if (isNaN(s) || isNaN(en)) return err('Check the date and time.');
+    if (all ? en < s : en <= s) return err('The end must be after the start.');
+    const go = form.querySelector('.go'), n = all ? 10 : 16;
+    const saving = on => { go.disabled = on; go.textContent = on ? 'Saving…' : 'Add'; };
+    saving(true); err('');
+    try {
+      let r;
+      try {
+        r = await api('/events', { method: 'POST', body: JSON.stringify({ connection: cal.conn, calendar: cal.cal, uid, title, allDay: all, start: iso(s).slice(0, n), end: iso(en).slice(0, n), tz: place().tz }) });
+      } catch (_) { throw new Error('Couldn\'t reach the server. Check your connection, or sign in again in settings, then press Add again.'); }
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+      try { localStorage.setItem('wheel.lastCal', cal.id); } catch (_) { /* ignore */ }
+      // show it now; the next sync brings the same item under the same key
+      const c = store.conns[cal.conn];
+      if (c) { (c.items[cal.cal] = c.items[cal.cal] || {})[j.key] = parseCalendar(j.text); await idb.set(storeKey(), store); }
+      if (form.isConnected) closeAdd();
+      goTo(level, Math.floor(s / DAY), 400);
+      expandedFor = null; expandEvents();
+      syncEvents(true);
+    } catch (x) { if (form.isConnected) { err(x.message); saving(false); } }
+  };
+  sheet.classList.remove('hidden');
+  $('a-title').focus();
+}
+function closeAdd() { $('addsheet').classList.add('hidden'); $('addsheet').innerHTML = ''; }
+$('add').addEventListener('click', openAdd);
+$('addsheet').addEventListener('keydown', e => { if (e.key === 'Escape') closeAdd(); });
 
 // ---------------------------------------------------------------- tides
 // Official high and low water times from the Instituto Hidrográfico, for the nearest of its tide
@@ -1078,6 +1162,7 @@ function openSettings() {
   }));
 }
 function paintAccount() {
+  $('add').hidden = !canAdd();
   const el = $('acct');
   if (!el) return;
   if (!CFG.api) { el.innerHTML = '<p class="status">Calendars work on the hosted site, after you sign in.</p>'; return; }
@@ -1094,7 +1179,7 @@ function paintAccount() {
       <label class="row"><span>Name</span><input id="clabel" placeholder="Home" maxlength="60"></label>
       <div id="f-caldav"><label class="row"><span>Apple ID</span><input id="cuser" type="email" autocomplete="off" placeholder="you@icloud.com"></label>
         <label class="row"><span>App-specific password</span><input id="cpass" type="password" autocomplete="new-password" placeholder="xxxx-xxxx-xxxx-xxxx"></label>
-        <p class="status">Make one at account.apple.com › Sign-In and Security › App-Specific Passwords. Never use your normal Apple password. It is stored encrypted and only used to read your calendars.</p></div>
+        <p class="status">Make one at account.apple.com › Sign-In and Security › App-Specific Passwords. Never use your normal Apple password. It is stored encrypted and only used to read your calendars and to save events you add here.</p></div>
       <div id="f-ics" hidden><label class="row"><span>Link</span><input id="curl" type="url" placeholder="webcal://…"></label></div>
       <div id="f-google" hidden><label class="row"><span>Secret address</span><input id="gurl" type="url" autocomplete="off" placeholder="https://calendar.google.com/calendar/ical/…"></label>
         <p class="status">On a computer, open calendar.google.com › ⚙ Settings › pick the calendar under "Settings for my calendars" › Integrate calendar › copy "Secret address in iCal format". Add each calendar you want separately. Keep the address private: anyone with it can read that calendar. It is stored encrypted. Google can take a few hours to update this feed.</p></div>

@@ -268,6 +268,32 @@ body.wide #hint.hidden{opacity:0;transform:translateY(-6px);pointer-events:none}
 #hint .x svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 @media (hover:hover){#hint .x:hover{background:rgba(127,127,127,.26)}}
 #hint .x:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* new event: + beside the gear opens a glass form, near the top so the
+   phone keyboard doesn't cover it */
+.round[hidden]{display:none}
+#addsheet{position:absolute;inset:0;z-index:8;display:grid;justify-items:center;align-items:start;padding:calc(env(safe-area-inset-top) + 16px) 16px 16px;background:rgba(0,0,0,.12);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);transition:opacity .2s;--ok-soft:#b9e2b0;--ok:#1fbf4a}
+:root[data-mode=dark] #addsheet{--ok-soft:#3d6b44;--ok:#2fd75a}
+#addsheet.hidden{opacity:0;pointer-events:none}
+body.wide #addsheet{align-items:center}
+#addsheet .card{width:min(420px,100%);max-height:100%;overflow:auto;margin:0;padding:20px 20px 16px;color:var(--ink);border-radius:28px;background:linear-gradient(180deg,rgba(255,255,255,.25),rgba(255,255,255,0) 35%),var(--glass-thick);box-shadow:0 30px 80px rgba(0,0,0,.28),inset 0 0 0 .6px var(--glass-hi),inset 0 1.2px 1px var(--glass-hi);-webkit-backdrop-filter:blur(30px) saturate(1.9);backdrop-filter:blur(30px) saturate(1.9)}
+:root[data-mode=dark] #addsheet .card{background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,0) 35%),var(--glass-thick)}
+#addsheet h2{margin:0 0 12px;font-size:22px;font-weight:600;line-height:1.25}
+#addsheet .row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;border-bottom:1px solid var(--line)}
+#addsheet .dt{display:flex;gap:6px}
+#addsheet input:not([type=checkbox]),#addsheet select{font:inherit;font-size:16px;color:var(--ink);background:transparent;border:1.5px solid var(--ok-soft);border-radius:10px;padding:6px 8px;min-height:38px;outline:none;color-scheme:light}
+:root[data-mode=dark] #addsheet input,:root[data-mode=dark] #addsheet select{color-scheme:dark}
+#addsheet input:not([type=checkbox]):focus,#addsheet select:focus{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok)}
+#addsheet #a-title{width:100%;padding:9px 12px;font-size:18px}
+#addsheet select{max-width:66%}
+#addsheet input[type=checkbox]{width:24px;height:24px;margin:0;accent-color:var(--ok)}
+#addsheet [hidden]{display:none}
+#addsheet .note{color:var(--soft);font-size:14px;margin:10px 0 0}#addsheet .err{color:var(--accent)}#addsheet .err:empty{display:none}
+#addsheet .acts{display:flex;gap:10px;margin-top:14px}
+#addsheet .acts button{flex:1;min-height:46px;border:0;border-radius:999px;background:var(--glass);color:var(--ink);font:inherit;box-shadow:var(--glass-shadow),inset 0 0 0 .6px var(--glass-hi),inset 0 1.2px 1px var(--glass-hi);cursor:pointer}
+#addsheet .acts .go{color:#169c3b;box-shadow:var(--glass-shadow),inset 0 0 0 1.5px #1fbf4a,inset 0 1.2px 1px var(--glass-hi)}
+#addsheet .acts .go[disabled]{opacity:.5}
+#add{right:76px;bottom:max(6px,calc(env(safe-area-inset-bottom) - 16px))}
+body.wide #add{right:calc(min(420px,32vw) + 100px);bottom:10px}
 /* split (Season zoom on the phone): header above the wheel, only the day list inside it */
 #panel.split h2{grid-template-columns:repeat(3,auto);justify-content:center;column-gap:.45em;line-height:1.15}
 #panel.split h2 .w{grid-column:1/-1;text-align:center}#panel.split h2 .y{text-align:left}
@@ -297,8 +323,11 @@ body.wide #hint.hidden{opacity:0;transform:translateY(-6px);pointer-events:none}
 <div id="top" aria-live="polite"></div>
 <button id="gear" class="round" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/><circle cx="12" cy="12" r="6.6"/></svg></button>
 <button id="today" class="round" aria-label="Go to today"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.4"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/></svg></button>
+<button id="add" class="round" aria-label="Add event" hidden><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
 <section id="panel" aria-live="polite"></section>
 <div id="evsheet" class="hidden" role="dialog" aria-modal="true"><div class="card"></div></div>
+
+<div id="addsheet" class="hidden" role="dialog" aria-modal="true" aria-label="New event"></div>
 
 <button id="info" class="round" aria-label="How to use the wheel" aria-controls="hint"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".5" style="fill:currentColor"/></svg></button>
 <div id="hint" class="hidden" role="dialog" aria-label="How to use the wheel"><button class="x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button>Drag the wheel round to move through days; flick to let it spin.<br>Scroll sideways to turn it, pinch or scroll up and down to zoom.<br>Keys: ← → day · ↑ ↓ zoom · T today<br>Tap an event for details; hold it to open it in your calendar.</div>
@@ -1344,7 +1373,7 @@ for (const el of [S, $('panel')]) {
   el.addEventListener('pointercancel', onUp);
 }
 document.addEventListener('gesturestart', e => e.preventDefault());
-document.addEventListener('touchmove', e => { if (!e.target.closest('#settings,#evsheet .card')) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', e => { if (!e.target.closest('#settings,#evsheet .card,#addsheet .card')) e.preventDefault(); }, { passive: false });
 
 // taps on the wheel do nothing; in the detail panel a date opens that day
 function tap(x, y, src, target) {
@@ -1388,7 +1417,7 @@ $('panel').addEventListener('wheel', e => {
 
 addEventListener('keydown', e => {
   if (e.target.closest('select,input')) return;
-  if (e.key === 'Escape') { closeSettings(); closeEvent(); showHelp(false); }
+  if (e.key === 'Escape') { closeSettings(); closeEvent(); closeAdd(); showHelp(false); }
   if (e.key === 'ArrowRight') step(1);
   if (e.key === 'ArrowLeft') step(-1);
   if (e.key === 'ArrowUp') zoomStep(1);
@@ -1458,6 +1487,90 @@ function openInCalendar(e) {
   a.download = (e.title || 'event').replace(/[^\w -]+/g, '').slice(0, 40) + '.ics';
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
+
+// ---------------------------------------------------------------- new event
+// Saved straight to iCloud. Google and iCal links are read-only, so only iCloud calendars are offered.
+const canAdd = () => !!account && account.connections.some(c => c.type === 'caldav');
+function writableCals() {
+  const out = [];
+  for (const c of account ? account.connections : []) if (c.type === 'caldav')
+    for (const cal of (store.conns[c.id] || {}).calendars || []) if (!cal.readOnly) out.push({ id: c.id + ':' + cal.id, conn: c.id, cal: cal.id, name: cal.name });
+  return out;
+}
+// the primary calendar, else the one used last, else the first one shown on the wheel
+function defaultCal(cals) {
+  let last = null; try { last = localStorage.getItem('wheel.lastCal'); } catch (e) { /* ignore */ }
+  const has = id => cals.find(c => c.id === id);
+  return has(set.primaryCal) || has(last) || cals.find(c => !set.hiddenCals.includes(c.id)) || cals[0];
+}
+const isoDay = dn => new Date(dn * DAY).toISOString().slice(0, 10);
+function openAdd() {
+  const cals = writableCals(), sheet = $('addsheet');
+  if (!cals.length) {
+    sheet.innerHTML = '<div class="card"><h2>New event</h2><p class="note">Your iCloud calendars haven\'t loaded yet, or none of them can be changed. Try Refresh now in settings.</p><div class="acts"><button type="button" class="x">Close</button></div></div>';
+    sheet.querySelector('.x').onclick = closeAdd; sheet.classList.remove('hidden');
+    return;
+  }
+  const def = defaultCal(cals), uid = crypto.randomUUID();     // one id per form: trying again can't save it twice
+  // today: the next full hour; any other day: 9:00
+  const now = localParts(Date.now()), isToday = selDn === dnOf(now.year, now.month - 1, now.day);
+  const t0 = selDn * DAY + (isToday ? Math.min(now.hour + 1, 23) : 9) * 36e5, iso = ms => new Date(ms).toISOString();
+  sheet.innerHTML = `<form class="card" novalidate><h2>New event</h2>
+    <input id="a-title" type="text" placeholder="Title" aria-label="Title" maxlength="300" autocomplete="off" enterkeyhint="done">
+    <label class="row"><span>All day</span><input id="a-all" type="checkbox"></label>
+    <div class="row"><span>Starts</span><span class="dt"><input id="a-d0" type="date" aria-label="Start date" value="${isoDay(selDn)}"><input id="a-t0" type="time" aria-label="Start time" value="${iso(t0).slice(11, 16)}"></span></div>
+    <div class="row"><span>Ends</span><span class="dt"><input id="a-d1" type="date" aria-label="End date" value="${iso(t0 + 36e5).slice(0, 10)}"><input id="a-t1" type="time" aria-label="End time" value="${iso(t0 + 36e5).slice(11, 16)}"></span></div>
+    <label class="row"><span>Calendar</span><select id="a-cal">${cals.map(c => `<option value="${esc(c.id)}"${c === def ? ' selected' : ''}>${esc(c.name)}${set.hiddenCals.includes(c.id) ? ' (hidden on the wheel)' : ''}</option>`).join('')}</select></label>
+    <p class="note" id="a-note">Times are ${esc(place().name)} time.</p><p class="note err" id="a-err" role="alert"></p>
+    <div class="acts"><button type="submit" class="go">Add</button><button type="button" class="x">Cancel</button></div></form>`;
+  const wall = i => Date.parse(`${$('a-d' + i).value}T${$('a-all').checked ? '00:00' : $('a-t' + i).value}Z`);
+  // moving the start moves the end along, keeping the length
+  let len = 36e5;
+  const moved = () => { const s = wall(0); if (!isNaN(s)) { $('a-d1').value = iso(s + len).slice(0, 10); if (!$('a-all').checked) $('a-t1').value = iso(s + len).slice(11, 16); } };
+  const ended = () => { const l = wall(1) - wall(0); if (l >= 0) len = l; };
+  $('a-d0').onchange = $('a-t0').onchange = moved;
+  $('a-d1').onchange = $('a-t1').onchange = ended;
+  $('a-all').onchange = () => {
+    const all = $('a-all').checked;
+    $('a-t0').hidden = $('a-t1').hidden = $('a-note').hidden = all;
+    if (!all && wall(1) <= wall(0)) { len = 36e5; moved(); } else ended();
+  };
+  const form = sheet.querySelector('form');
+  form.querySelector('.x').onclick = closeAdd;
+  form.oninput = () => { $('a-err').textContent = ''; };
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const err = m => { $('a-err').textContent = m; }, all = $('a-all').checked, s = wall(0), en = wall(1);
+    const title = $('a-title').value.trim(), cal = cals.find(c => c.id === $('a-cal').value);
+    if (!title) { err('Give the event a title.'); $('a-title').focus(); return; }
+    if (isNaN(s) || isNaN(en)) return err('Check the date and time.');
+    if (all ? en < s : en <= s) return err('The end must be after the start.');
+    const go = form.querySelector('.go'), n = all ? 10 : 16;
+    const saving = on => { go.disabled = on; go.textContent = on ? 'Saving…' : 'Add'; };
+    saving(true); err('');
+    try {
+      let r;
+      try {
+        r = await api('/events', { method: 'POST', body: JSON.stringify({ connection: cal.conn, calendar: cal.cal, uid, title, allDay: all, start: iso(s).slice(0, n), end: iso(en).slice(0, n), tz: place().tz }) });
+      } catch (_) { throw new Error('Couldn\'t reach the server. Check your connection, or sign in again in settings, then press Add again.'); }
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+      try { localStorage.setItem('wheel.lastCal', cal.id); } catch (_) { /* ignore */ }
+      // show it now; the next sync brings the same item under the same key
+      const c = store.conns[cal.conn];
+      if (c) { (c.items[cal.cal] = c.items[cal.cal] || {})[j.key] = parseCalendar(j.text); await idb.set(storeKey(), store); }
+      if (form.isConnected) closeAdd();
+      goTo(level, Math.floor(s / DAY), 400);
+      expandedFor = null; expandEvents();
+      syncEvents(true);
+    } catch (x) { if (form.isConnected) { err(x.message); saving(false); } }
+  };
+  sheet.classList.remove('hidden');
+  $('a-title').focus();
+}
+function closeAdd() { $('addsheet').classList.add('hidden'); $('addsheet').innerHTML = ''; }
+$('add').addEventListener('click', openAdd);
+$('addsheet').addEventListener('keydown', e => { if (e.key === 'Escape') closeAdd(); });
 
 // ---------------------------------------------------------------- tides
 // Official high and low water times from the Instituto Hidrográfico, for the nearest of its tide
@@ -1650,6 +1763,7 @@ function openSettings() {
   }));
 }
 function paintAccount() {
+  $('add').hidden = !canAdd();
   const el = $('acct');
   if (!el) return;
   if (!CFG.api) { el.innerHTML = '<p class="status">Calendars work on the hosted site, after you sign in.</p>'; return; }
@@ -1666,7 +1780,7 @@ function paintAccount() {
       <label class="row"><span>Name</span><input id="clabel" placeholder="Home" maxlength="60"></label>
       <div id="f-caldav"><label class="row"><span>Apple ID</span><input id="cuser" type="email" autocomplete="off" placeholder="you@icloud.com"></label>
         <label class="row"><span>App-specific password</span><input id="cpass" type="password" autocomplete="new-password" placeholder="xxxx-xxxx-xxxx-xxxx"></label>
-        <p class="status">Make one at account.apple.com › Sign-In and Security › App-Specific Passwords. Never use your normal Apple password. It is stored encrypted and only used to read your calendars.</p></div>
+        <p class="status">Make one at account.apple.com › Sign-In and Security › App-Specific Passwords. Never use your normal Apple password. It is stored encrypted and only used to read your calendars and to save events you add here.</p></div>
       <div id="f-ics" hidden><label class="row"><span>Link</span><input id="curl" type="url" placeholder="webcal://…"></label></div>
       <div id="f-google" hidden><label class="row"><span>Secret address</span><input id="gurl" type="url" autocomplete="off" placeholder="https://calendar.google.com/calendar/ical/…"></label>
         <p class="status">On a computer, open calendar.google.com › ⚙ Settings › pick the calendar under "Settings for my calendars" › Integrate calendar › copy "Secret address in iCal format". Add each calendar you want separately. Keep the address private: anyone with it can read that calendar. It is stored encrypted. Google can take a few hours to update this feed.</p></div>

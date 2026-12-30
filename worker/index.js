@@ -5,13 +5,14 @@ import * as me from '../functions/api/me.js';
 import * as connections from '../functions/api/connections.js';
 import * as connection from '../functions/api/connections/[id].js';
 import * as sync from '../functions/api/sync.js';
+import * as events from '../functions/api/events.js';
 import * as login from '../functions/api/login.js';
 import * as logout from '../functions/api/logout.js';
 import * as tides from '../functions/public/tides.js';
 
 const routes = [
   [/^\/api\/me$/, me], [/^\/api\/connections$/, connections], [/^\/api\/connections\/([\w-]+)$/, connection, 'id'],
-  [/^\/api\/sync$/, sync], [/^\/api\/login$/, login], [/^\/api\/logout$/, logout],
+  [/^\/api\/sync$/, sync], [/^\/api\/events$/, events], [/^\/api\/login$/, login], [/^\/api\/logout$/, logout],
 ];
 const method = m => 'onRequest' + m[0] + m.slice(1).toLowerCase();
 
