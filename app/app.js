@@ -143,6 +143,12 @@ function phasesBetween(fromDn, toDn) {
   }
   return phaseCache.list.filter(p => p.dn >= fromDn && p.dn < toDn);
 }
+// Moon marks, drawn in a circle of radius 10: the new moon is a dark disc with a thin lit edge, the
+// full moon a golden disc with its grey seas. render() places, turns and sizes them.
+const MOON = {
+  0: '<circle class="rim" r="10"/><circle class="disc" r="8.8"/><path class="lit" d="M1.5,-8.7A8.8,8.8 0 0 1 1.5,8.7A10.6,10.6 0 0 0 1.5,-8.7Z"/>',
+  2: '<circle class="rim" r="10"/><circle class="disc" r="8.8"/><g class="sea"><circle cx="-2.6" cy="-2.8" r="3.3"/><circle cx="-4.6" cy="1.7" r="2.1"/><circle cx="2.6" cy="-4" r="1.7"/><circle cx="3" cy="4" r="1.5"/></g>',
+};
 const PHASE = ['New moon', 'First quarter', 'Full moon', 'Last quarter'];
 function moonOn(dn) {
   const list = phasesBetween(dn - 40, dn + 40);
@@ -492,8 +498,7 @@ function build() {
   out.push(`<path class="sline" d="${sl.join('')}"/>`);
   // moon
   if (set.moon) for (const p of phasesBetween(from, to)) if (p.q % 2 === 0) {
-    const [x, y] = dir(A(p.dn) + (A(p.dn + 1) - A(p.dn)) / 2).map(v => f1(v * 893));
-    out.push(`<circle class="moon ${p.q ? 'full' : 'new'}" cx="${x}" cy="${y}" r="5"/>`);
+    out.push(`<g class="moon ${p.q ? 'full' : 'new'}" data-a="${f1((A(p.dn) + A(p.dn + 1)) / 2)}">${MOON[p.q]}</g>`);
   }
   out.push(`<g class="dl">${dlab.join('')}</g><g class="bl">${big.join('')}</g>`);
   WIN.innerHTML = out.join('');
@@ -509,7 +514,7 @@ function build() {
 }
 
 const seasonR = new Map();
-let labels = [], dots = [], dotR = 0, lodKey = '', queued = false, hubKey = '';
+let labels = [], dots = [], dotR = 0, moonAt = 0, lodKey = '', queued = false, hubKey = '';
 function render() {
   queued = false;
   build();
@@ -584,8 +589,12 @@ function render() {
     const flip = Math.abs(ndiff(L.r + st.th)) > 90;
     if (flip !== L.f) { L.f = flip; L.el.setAttribute('transform', `rotate(${L.r + (flip ? 180 : 0)} ${L.x} ${L.y})`); }
   }
-  const dr = Math.min(8, 4 / st.k);
-  if (Math.abs(dr - dotR) > dotR * .08) { dotR = dr; for (const d of dots) d.setAttribute('r', (d.classList.contains('moon') ? 1.25 : 1) * dr); }
+  // Moon marks: under the number while the day numbers show; without them, larger in the middle of the day ring.
+  const nums = pxDay > 10, dr = nums ? Math.min(11, Math.max(6.5, pxDay * .27)) / st.k : Math.min(21, 6.5 / st.k), mr = nums ? 894 : 876;
+  if (Math.abs(dr - dotR) > dotR * .04 || mr !== moonAt) {
+    dotR = dr; moonAt = mr;
+    for (const d of dots) { const a = +d.dataset.a, [x, y] = dir(a).map(v => f1(v * mr)); d.setAttribute('transform', `translate(${x} ${y}) rotate(${f1(a)}) scale(${(dr / 10).toFixed(3)})`); }
+  }
   paintHub(cy);
 }
 // Phone: the panel is always open. It starts at the very top edge and its lower edge is always a
