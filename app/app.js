@@ -1119,6 +1119,9 @@ function lockedWhy(e) {
 // other calendars holding the same event: they show it once this one is deleted or no longer matches
 const copiesOf = e => [...new Set(allEvents.filter(x => dups.has(x) && x.cal !== e.cal && x.allDay === e.allDay && x.s === e.s && (x.uid === e.uid || (x.title || '').trim().toLowerCase() === (e.title || '').trim().toLowerCase())).map(x => (calendars.find(c => c.id === x.cal) || {}).name))].filter(Boolean);
 
+// small calendar-app button at the top left of the event dialogs, showing the event's day
+const canOpen = e => !embed || (connOf(e) || {}).source === 'google';
+const calButton = e => canOpen(e) ? `<button type="button" class="calapp" aria-label="Open in calendar" title="Open in calendar"><span aria-hidden="true"><i>${fmt(e.d0, { month: 'short' })}</i><b>${ymd(e.d0).d}</b></span></button>` : '';
 let curEv = null, evHtml = '';                // the event in the popup
 const evSame = e => [e.cal, e.key, e.uid, e.rid || (e.uid && e.key ? '' : e.start)].join('|');
 function eventHtml(e) {
@@ -1127,7 +1130,7 @@ function eventHtml(e) {
   const row = (t, d) => d ? `<dt>${t}</dt><dd>${d}</dd>` : '';
   const person = p => esc(p.name) + (REPLY[p.status] ? ` <small>(${REPLY[p.status]})</small>` : '');
   const people = e.people || [], alerts = e.alerts || [];
-  return `<div class="hd"><h2>${sw(e)}${esc(e.title || '(no title)')}</h2><button class="x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div><p class="when">${esc(whenText(e))}</p>
+  return `<div class="hd">${calButton(e)}<h2>${sw(e)}${esc(e.title || '(no title)')}</h2><button class="x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div><p class="when">${esc(whenText(e))}</p>
     <dl>${row('Calendar', cal && esc(cal.name) + (conn ? ` <small>(${sourceName(conn)})</small>` : ''))}
     ${row('Repeats', e.repeat && esc(repeatText(e.repeat)) + (e.moved ? ' <small>(this one was changed)</small>' : ''))}
     ${row('Where', e.location && `<a href="https://maps.apple.com/?q=${encodeURIComponent(e.location)}" target="_blank" rel="noopener">${esc(e.location)}</a>`)}
@@ -1138,7 +1141,7 @@ function eventHtml(e) {
     ${row('Status', e.status && e.status !== 'CONFIRMED' && esc(e.status[0] + e.status.slice(1).toLowerCase()))}
     ${row('Notes', e.description && `<span class="desc">${webLinks(e.description)}</span>`)}</dl>
     ${why ? `<p class="why">${esc(why)}</p>` : ''}
-    <div class="acts">${why ? '' : '<button class="edit go">Edit</button>'}${embed && !(conn && conn.source === 'google') ? '' : '<button class="open">Open in calendar</button>'}</div>`;
+    ${why ? '' : '<div class="acts"><button class="edit go">Edit</button></div>'}`;
 }
 function paintEvent(e) {
   const card = $('evsheet').querySelector('.card'), html = eventHtml(e);
@@ -1147,7 +1150,7 @@ function paintEvent(e) {
   evHtml = html; card.innerHTML = html;
   card.querySelector('.x').onclick = closeEvent;
   const on = (q, fn) => { const b = card.querySelector(q); if (b) b.onclick = fn; };
-  on('.open', () => openInCalendar(curEv));
+  on('.calapp', () => openInCalendar(curEv));
   on('.edit', () => openEdit(curEv));
 }
 function showEvent(e) {
@@ -1376,7 +1379,7 @@ function openAdd(old) {                      // old: the event to edit, or none 
   const all0 = !!old && old.allDay, def0 = selDn * DAY + (isToday ? Math.min(now.hour + 1, 23) : 9) * 36e5;
   // an all-day event switched to a set time starts at 9:00
   const t0 = !old ? def0 : all0 ? old.s + 9 * 36e5 : clock(old.s), t1 = !old ? t0 + 36e5 : all0 ? old.en - DAY + 10 * 36e5 : clock(old.en);
-  sheet.innerHTML = `<form class="card" novalidate>${old ? '<h2>Edit event</h2>' : ''}
+  sheet.innerHTML = `<form class="card" novalidate>${old ? `<div class="hd">${calButton(old)}<h2>Edit event</h2></div>` : ''}
     <input id="a-title" type="text" placeholder="Title" aria-label="Title" maxlength="300" autocomplete="off" enterkeyhint="done" value="${old ? esc(old.title === '(no title)' ? '' : old.title) : NEW_TITLE}">
     <label class="row"><span>All day</span><input id="a-all" type="checkbox"${all0 ? ' checked' : ''}></label>
     <div class="row"><span>Starts</span><span class="dt"><input id="a-d0" type="date" aria-label="Start date" value="${iso(t0).slice(0, 10)}"><input id="a-t0" type="time" aria-label="Start time" value="${iso(t0).slice(11, 16)}"></span></div>
@@ -1400,7 +1403,10 @@ function openAdd(old) {                      // old: the event to edit, or none 
   };
   $('a-t0').hidden = $('a-t1').hidden = $('a-note').hidden = all0;
   const form = sheet.querySelector('form'), first = old && { s: wall(0), en: wall(1) };
-  if (old) form.querySelector('.del').onclick = () => askDelete(old);
+  if (old) {
+    form.querySelector('.del').onclick = () => askDelete(old);
+    const b = form.querySelector('.calapp'); if (b) b.onclick = () => openInCalendar(old);
+  }
   attachDials(form);
   form.querySelector('.x').onclick = closeAdd;
   form.oninput = () => { $('a-err').textContent = ''; };
