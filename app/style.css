@@ -275,7 +275,10 @@ body.wide #addsheet{align-items:center}
 body.wide #add{right:calc(min(420px,32vw) + 36px)}
 #panel.beside .sub{margin-right:52px}
 /* date and time dials */
-#addsheet .dt input{display:none}
+#addsheet .dt input:not(.dtype){display:none}
+#addsheet .dt .dtype{width:76px;min-height:44px;text-align:center;border-color:var(--ok);box-shadow:0 0 0 1px var(--ok)}
+#addsheet .dt .dtype.bad{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+#addsheet .card{touch-action:manipulation}
 #addsheet .dt input[hidden]+.dfield{display:none}
 .dfield{font:inherit;font-size:16px;color:var(--ink);background:transparent;border:1.5px solid var(--ok-soft);border-radius:10px;padding:6px 10px;min-height:44px;white-space:nowrap;font-variant-numeric:tabular-nums;cursor:pointer}
 .dfield[aria-expanded=true],.dfield:focus-visible{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok);outline:none}

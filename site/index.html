@@ -307,7 +307,10 @@ body.wide #addsheet{align-items:center}
 body.wide #add{right:calc(min(420px,32vw) + 36px)}
 #panel.beside .sub{margin-right:52px}
 /* date and time dials */
-#addsheet .dt input{display:none}
+#addsheet .dt input:not(.dtype){display:none}
+#addsheet .dt .dtype{width:76px;min-height:44px;text-align:center;border-color:var(--ok);box-shadow:0 0 0 1px var(--ok)}
+#addsheet .dt .dtype.bad{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+#addsheet .card{touch-action:manipulation}
 #addsheet .dt input[hidden]+.dfield{display:none}
 .dfield{font:inherit;font-size:16px;color:var(--ink);background:transparent;border:1.5px solid var(--ok-soft);border-radius:10px;padding:6px 10px;min-height:44px;white-space:nowrap;font-variant-numeric:tabular-nums;cursor:pointer}
 .dfield[aria-expanded=true],.dfield:focus-visible{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok);outline:none}
@@ -1700,14 +1703,14 @@ addEventListener('keydown', e => {
 
 // ---------------------------------------------------------------- date and time dials
 // A date or time input in a form becomes a button that opens two scrolling dials under its row: month and
-// day, or hour and minute. The input stays, unseen, as the value: read and set it as usual. A turn of a
+// day, or hour and minute (in quarter hours). Double-tap a time to type it. The input stays, unseen, as the value: read and set it as usual. A turn of a
 // dial fires its input and change events; after setting a value from code, call the returned function.
 const DIAL_H = 36;
 function dial(name, onPick) {
   const el = document.createElement('div');
   el.className = 'dial'; el.tabIndex = 0;
   el.setAttribute('role', 'spinbutton'); el.setAttribute('aria-label', name);
-  let items = [], n = 0, loop = false, at = -1, aim = null, rest = null;
+  let items = [], n = 0, loop = false, mid = 0, at = -1, aim = null, rest = null;
   const mark = i => {
     if (i === at) return false;
     if (el.children[at]) el.children[at].classList.remove('on');
@@ -1721,8 +1724,8 @@ function dial(name, onPick) {
     aim = Math.abs(el.scrollTop - i * DIAL_H) < 1 ? null : i;
     el.scrollTo({ top: i * DIAL_H, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' });
   };
-  // an endless dial is seven copies of its numbers; once it rests it hops back to the middle copy
-  const settle = () => { aim = null; if (loop && Math.floor(at / n) !== 3) go(3 * n + at % n); };
+  // an endless dial is many copies of its numbers; once it rests it hops back to the middle copy
+  const settle = () => { aim = null; if (loop && Math.floor(at / n) !== mid) go(mid * n + at % n); };
   el.addEventListener('scroll', () => {
     clearTimeout(rest); rest = setTimeout(settle, 160);
     const i = clamp(Math.round(el.scrollTop / DIAL_H));
@@ -1740,13 +1743,22 @@ function dial(name, onPick) {
     el,
     fill(list, endless) {
       items = list; n = list.length; loop = !!endless; at = -1;
-      el.innerHTML = Array(loop ? 7 : 1).fill(list.map(x => `<span>${esc(x.t)}</span>`).join('')).join('');
+      mid = loop ? Math.max(3, Math.ceil(84 / n)) : 0;
+      el.innerHTML = Array(2 * mid + 1).fill(list.map(x => `<span>${esc(x.t)}</span>`).join('')).join('');
     },
     has: v => items.some(x => x.v === v),
-    show(v, smooth) { const i = items.findIndex(x => x.v === v); if (i >= 0) go(loop ? 3 * n + i : i, smooth); },
+    show(v, smooth) { const i = items.findIndex(x => x.v === v); if (i >= 0) go(mid * n + i, smooth); },
   };
 }
 const two = v => String(v).padStart(2, '0');
+// a typed time: 13:05, 13.05, 1305, 930, 9, 1:30 pm; null if it isn't one
+function readTime(t) {
+  const m = /^(\d{1,2})(?:[:.,h ]?(\d{2}))?\s*([ap])?\.?m?\.?$/i.exec(t.trim());
+  if (!m) return null;
+  let h = +m[1]; const mi = +(m[2] || 0);
+  if (m[3]) { if (h < 1 || h > 12) return null; h = h % 12 + (/p/i.test(m[3]) ? 12 : 0); }
+  return h < 24 && mi < 60 ? `${two(h)}:${two(mi)}` : null;
+}
 function attachDials(form) {
   let open = null;                                   // {inp, btn, box}
   const inputs = [...form.querySelectorAll('.dt input[type=date],.dt input[type=time]')], btns = new Map();
@@ -1792,15 +1804,20 @@ function attachDials(form) {
       pair.append(monD.el, dayD.el);
     } else {
       let h, m;
-      const save = () => put(inp, `${two(h)}:${two(m)}`), upTo = c => Array.from({ length: c }, (_, i) => ({ v: i, t: two(i) }));
+      const save = () => put(inp, `${two(h)}:${two(m)}`), list = a => a.map(v => ({ v, t: two(v) }));
       const hD = dial('Hour', v => { h = v; save(); }), mD = dial('Minute', v => { m = v; save(); });
-      hD.fill(upTo(24), true); mD.fill(upTo(60), true);
-      set2 = smooth => { [h, m] = (inp.value || '09:00').split(':').map(Number); hD.show(h, smooth); mD.show(m, smooth); };
+      hD.fill(list([...Array(24).keys()]), true);
+      // quarter hours, plus the minute the time already has: opening the dials never changes a 13:05
+      set2 = smooth => {
+        [h, m] = (inp.value || '09:00').split(':').map(Number);
+        if (!mD.has(m)) { mD.fill(list([...new Set([0, 15, 30, 45, m])].sort((a, b) => a - b)), true); smooth = false; }
+        hD.show(h, smooth); mD.show(m, smooth);
+      };
       pair.append(hD.el, mD.el);
     }
     acts.firstChild.onclick = () => {
-      const now = localParts(Date.now());
-      put(inp, inp.type === 'date' ? isoDay(dnOf(now.year, now.month - 1, now.day)) : `${two(now.hour)}:${two(now.minute)}`);
+      const now = localParts(Date.now()), q = Math.min(95, Math.round((now.hour * 60 + now.minute) / 15));   // the nearest quarter hour, still today
+      put(inp, inp.type === 'date' ? isoDay(dnOf(now.year, now.month - 1, now.day)) : `${two(Math.floor(q / 4))}:${two(q % 4 * 15)}`);
       set2(true);
     };
     acts.lastChild.onclick = () => { close(); btn.focus(); };
@@ -1809,6 +1826,36 @@ function attachDials(form) {
     open = { inp, btn, box }; btn.setAttribute('aria-expanded', true);
     box.scrollIntoView({ block: 'nearest' });
   }
+  // the field itself becomes a text box; leaving it or Enter takes the time, Escape keeps the old one
+  function type(inp, btn) {
+    close();
+    const el = document.createElement('input');
+    el.type = 'text'; el.inputMode = 'numeric'; el.enterKeyHint = 'done'; el.autocomplete = 'off'; el.maxLength = 8;
+    el.className = 'dtype'; el.value = text(inp); el.setAttribute('aria-label', inp.getAttribute('aria-label'));
+    let done = false;
+    const end = keep => {
+      if (done) return; done = true;
+      const v = keep && readTime(el.value);
+      el.remove(); btn.hidden = false;
+      if (v) put(inp, v);
+    };
+    el.addEventListener('input', () => el.classList.remove('bad'));
+    el.addEventListener('blur', () => end(true));
+    el.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); if (readTime(el.value)) { end(true); btn.focus(); } else el.classList.add('bad'); }
+      if (e.key === 'Escape') { e.stopPropagation(); end(false); btn.focus(); }
+    });
+    btn.hidden = true; btn.after(el); el.focus(); el.setSelectionRange(0, el.value.length);
+  }
+  // The second tap is caught wherever it lands: the first one may have closed other dials and moved the row.
+  let last = null;                                   // {inp, btn, t, x, y}: the latest tap on a time
+  form.addEventListener('click', e => {
+    const l = last; last = null;
+    if (l && e.detail && e.timeStamp - l.t < 400 && Math.hypot(e.clientX - l.x, e.clientY - l.y) < 30) {
+      e.preventDefault(); e.stopPropagation(); return type(l.inp, l.btn);
+    }
+    for (const [inp, btn] of btns) if (inp.type === 'time' && e.target === btn) last = { inp, btn, t: e.timeStamp, x: e.clientX, y: e.clientY };
+  }, true);
   for (const inp of inputs) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'dfield'; b.setAttribute('aria-expanded', false);
