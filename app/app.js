@@ -266,11 +266,33 @@ function expandEvents() {
   events = map; built = null; draw(); paintPanel(); refreshEvent();
   return n;
 }
+// What was just added, changed or deleted here stays as it is on the wheel, even when a sync answers with
+// an older picture: one that was already under way, or iCloud taking a moment to catch up.
+const LOCAL_MS = 30000;
+const localEdits = new Map();              // "conn calendar key" -> { at, item (null = deleted) }
+let syncAgain = false, laterSync = null;
+const editKey = (conn, cal, key) => conn + '\n' + cal + '\n' + key;
+async function applyLocal(conn, cal, key, item) {
+  const c = store.conns[conn];
+  if (!c) return;
+  const items = c.items[cal] = c.items[cal] || {};
+  if (item) items[key] = item; else delete items[key];
+  localEdits.set(editKey(conn, cal, key), { at: Date.now(), item });
+  await idb.set(storeKey(), store);
+}
+// redraw now, check with iCloud now, and once more when iCloud has surely caught up
+function refreshAfterEdit() {
+  expandedFor = null; expandEvents();
+  syncEvents(true);
+  clearTimeout(laterSync); laterSync = setTimeout(() => syncEvents(true), LOCAL_MS + 2000);
+}
 async function syncEvents(force) {
+  if (syncing && force) syncAgain = true;     // run once more when this one is done
   if (!CFG.api || !account || syncing) return;
   if (!account.connections.length) { evStatus = 'No calendars connected yet'; paintStatus(); return; }
   if (!force && Date.now() - lastSync < set.refresh * 6e4 * .9) return;
   syncing = true; evStatus = 'Checking for changes…'; paintStatus();
+  const began = Date.now();
   try {
     const r = await api('/sync', { method: 'POST', body: JSON.stringify({ state: store.state }) });
     if (r.status === 401) { account = null; paintAccount(); throw new Error('signed out'); }
@@ -288,17 +310,27 @@ async function syncEvents(force) {
         const items = ch.full ? {} : (cur.items[calId] || {});
         for (const k of ch.deleted || []) delete items[k];
         for (const [k, text] of Object.entries(ch.items || {})) items[k] = parseCalendar(text);
+        // keep recent changes made here; then forget this calendar's sync mark, so the next sync asks again
+        for (const [k, l] of localEdits) {
+          const [cn, cl, key] = k.split('\n');
+          if (cn !== id || cl !== calId || l.at + LOCAL_MS < began) continue;
+          if (l.item) items[key] = l.item; else delete items[key];
+          const had = ((store.state[id] || {}).cals || {})[calId];
+          if (c.state && c.state.cals) { if (had) c.state.cals[calId] = had; else delete c.state.cals[calId]; }
+        }
         cur.items[calId] = items;
         changed += (ch.deleted || []).length + Object.keys(ch.items || {}).length + (ch.full ? 1 : 0);
       }
       store.state[id] = c.state;
     }
+    for (const [k, l] of localEdits) if (l.at + LOCAL_MS < began) localEdits.delete(k);
     if (changed) { await idb.set(storeKey(), store); expandedFor = null; expandEvents(); }
     lastSync = Date.now();
     const total = Object.values(events).reduce((a, l) => a + l.length, 0);
     evStatus = `Up to date ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${changed ? changed + ' changes' : 'no changes'}` + errs.map(e => ' · ' + e).join('');
   } catch (err) { evStatus = 'Sync failed: ' + err.message; }
   syncing = false; paintStatus();
+  if (syncAgain) { syncAgain = false; syncEvents(true); }
 }
 // The same event in several calendars is shown once: from the primary calendar if it has it, else from
 // the first calendar in the list that does. "The same" = same start, and same title or same event ID.
@@ -347,10 +379,11 @@ function kOf(lv) {
   return Math.min(view.fw * .96 / (2 * R.rim * Math.sin(rad(a / 2))), 14);
 }
 // Season zoom on the phone: the wheel is wider than the screen, so it moves over until the side with
-// the coming months is all in view and the past months run off the other edge.
+// the coming months is all in view and the past months run off the other edge. Two months zoom: the
+// wheel is too big for that, so its middle and the day marker stand where they do at Season zoom.
 function dxOf(lv) {
-  if (lv !== 'season' || view.wide) return 0;
-  return set.dir * Math.max(0, kOf(lv) * R.rim + 8 - view.W / 2);
+  if ((lv !== 'season' && lv !== 'twomonths') || view.wide) return 0;
+  return set.dir * Math.max(0, kOf('season') * R.rim + 8 - view.W / 2);
 }
 function relayout(ms = 300) { measure(); hubKey = ''; built = null; goTo(level, selDn, ms); }
 // the cursor always rests on the middle of the selected day, at every zoom level
@@ -601,17 +634,23 @@ function shapePanel(cx, cy) {
     css = { height: hp + 'px', maxHeight: 'none', clipPath: `path('${path}')`, padding: '' };
   } else if (r) {
     panelArc = { cx, cy, r };
-    // where the header fits inside the circle: the circle's chord must be as wide as the header
-    const top0 = cy - r, dip = hw => r - Math.sqrt(Math.max(0, r * r - (hw / 2) ** 2));
+    // where the header fits inside the circle: the circle's chord must be as wide as the header.
+    // Its middle hx is above the wheel's middle, or as near as the widest line (hw each side) allows.
+    const hw = Math.min(r - 12, 145), hx = Math.min(W - 18 - hw, Math.max(18 + hw, cx)), off = Math.abs(hx - cx);
+    const dip = x => r - Math.sqrt(Math.max(0, r * r - x * x)), top0 = cy - r;   // x = distance from the wheel's middle
     // oblong: when the arch is tight, the header goes on two lines that fill it ("Week n" alone at
     // the top, then month, season and year), if that lets it start clearly higher
-    const one = Math.max(safe + 10, top0 + dip(Math.min(W - 36, 340)) + 6);
-    const two = Math.max(safe + 10, top0 + dip(112) + 4, top0 + dip(Math.min(2 * r - 24, 290)) + 6 - 27);
+    const one = Math.max(safe + 10, top0 + dip(Math.abs(W / 2 - cx) + Math.min(W - 36, 340) / 2) + 6);
+    const two = Math.max(safe + 10, top0 + dip(off + 56) + 4, top0 + dip(off + hw) + 6 - 27);
     oblong = one - two > 24;
     const ptop = oblong ? two : one;
-    const side = Math.max(18, (W - Math.min(W, 2 * r)) / 2 + 12);
+    const padL = Math.max(18, cx - r + 12), padR = Math.max(18, W - cx - r + 12);
+    // the Ongoing lines below the header stay inside the curve too
+    const half = Math.sqrt(Math.max(0, r * r - Math.max(0, cy - ptop - 110) ** 2)) - 8, inset = v => Math.max(0, v).toFixed(0) + 'px';
+    p.style.setProperty('--hdx', (oblong ? hx - (padL + W - padR) / 2 : 0).toFixed(1) + 'px');
+    p.style.setProperty('--onl', oblong ? inset(cx - half - padL) : '0px'); p.style.setProperty('--onr', oblong ? inset(W - padR - cx - half) : '0px');
     key = `bowl ${Math.round(cy + r)} ${Math.round(r)} ${Math.round(cx)} ${Math.round(ptop)}${oblong ? ' o' : ''}`;
-    css = { height: (cy + r) + 'px', maxHeight: 'none', clipPath: `circle(${r.toFixed(1)}px at ${cx.toFixed(1)}px ${cy.toFixed(1)}px)`, padding: `${ptop.toFixed(0)}px ${side.toFixed(0)}px 0` };
+    css = { height: (cy + r) + 'px', maxHeight: 'none', clipPath: `circle(${r.toFixed(1)}px at ${cx.toFixed(1)}px ${cy.toFixed(1)}px)`, padding: `${ptop.toFixed(0)}px ${padR.toFixed(0)}px 0 ${padL.toFixed(0)}px` };
   } else {
     key = 'card';
     css = { height: '', maxHeight: '', clipPath: '', padding: '' };
@@ -903,14 +942,14 @@ addEventListener('keydown', e => {
 
 // ---------------------------------------------------------------- date and time dials
 // A date or time input in a form becomes a button that opens two scrolling dials under its row: month and
-// day, or hour and minute. The input stays, unseen, as the value: read and set it as usual. A turn of a
+// day, or hour and minute (in quarter hours). Double-tap a time to type it. The input stays, unseen, as the value: read and set it as usual. A turn of a
 // dial fires its input and change events; after setting a value from code, call the returned function.
 const DIAL_H = 36;
 function dial(name, onPick) {
   const el = document.createElement('div');
   el.className = 'dial'; el.tabIndex = 0;
   el.setAttribute('role', 'spinbutton'); el.setAttribute('aria-label', name);
-  let items = [], n = 0, loop = false, at = -1, aim = null, rest = null;
+  let items = [], n = 0, loop = false, mid = 0, at = -1, aim = null, rest = null;
   const mark = i => {
     if (i === at) return false;
     if (el.children[at]) el.children[at].classList.remove('on');
@@ -924,8 +963,8 @@ function dial(name, onPick) {
     aim = Math.abs(el.scrollTop - i * DIAL_H) < 1 ? null : i;
     el.scrollTo({ top: i * DIAL_H, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' });
   };
-  // an endless dial is seven copies of its numbers; once it rests it hops back to the middle copy
-  const settle = () => { aim = null; if (loop && Math.floor(at / n) !== 3) go(3 * n + at % n); };
+  // an endless dial is many copies of its numbers; once it rests it hops back to the middle copy
+  const settle = () => { aim = null; if (loop && Math.floor(at / n) !== mid) go(mid * n + at % n); };
   el.addEventListener('scroll', () => {
     clearTimeout(rest); rest = setTimeout(settle, 160);
     const i = clamp(Math.round(el.scrollTop / DIAL_H));
@@ -943,13 +982,22 @@ function dial(name, onPick) {
     el,
     fill(list, endless) {
       items = list; n = list.length; loop = !!endless; at = -1;
-      el.innerHTML = Array(loop ? 7 : 1).fill(list.map(x => `<span>${esc(x.t)}</span>`).join('')).join('');
+      mid = loop ? Math.max(3, Math.ceil(84 / n)) : 0;
+      el.innerHTML = Array(2 * mid + 1).fill(list.map(x => `<span>${esc(x.t)}</span>`).join('')).join('');
     },
     has: v => items.some(x => x.v === v),
-    show(v, smooth) { const i = items.findIndex(x => x.v === v); if (i >= 0) go(loop ? 3 * n + i : i, smooth); },
+    show(v, smooth) { const i = items.findIndex(x => x.v === v); if (i >= 0) go(mid * n + i, smooth); },
   };
 }
 const two = v => String(v).padStart(2, '0');
+// a typed time: 13:05, 13.05, 1305, 930, 9, 1:30 pm; null if it isn't one
+function readTime(t) {
+  const m = /^(\d{1,2})(?:[:.,h ]?(\d{2}))?\s*([ap])?\.?m?\.?$/i.exec(t.trim());
+  if (!m) return null;
+  let h = +m[1]; const mi = +(m[2] || 0);
+  if (m[3]) { if (h < 1 || h > 12) return null; h = h % 12 + (/p/i.test(m[3]) ? 12 : 0); }
+  return h < 24 && mi < 60 ? `${two(h)}:${two(mi)}` : null;
+}
 function attachDials(form) {
   let open = null;                                   // {inp, btn, box}
   const inputs = [...form.querySelectorAll('.dt input[type=date],.dt input[type=time]')], btns = new Map();
@@ -995,15 +1043,20 @@ function attachDials(form) {
       pair.append(monD.el, dayD.el);
     } else {
       let h, m;
-      const save = () => put(inp, `${two(h)}:${two(m)}`), upTo = c => Array.from({ length: c }, (_, i) => ({ v: i, t: two(i) }));
+      const save = () => put(inp, `${two(h)}:${two(m)}`), list = a => a.map(v => ({ v, t: two(v) }));
       const hD = dial('Hour', v => { h = v; save(); }), mD = dial('Minute', v => { m = v; save(); });
-      hD.fill(upTo(24), true); mD.fill(upTo(60), true);
-      set2 = smooth => { [h, m] = (inp.value || '09:00').split(':').map(Number); hD.show(h, smooth); mD.show(m, smooth); };
+      hD.fill(list([...Array(24).keys()]), true);
+      // quarter hours, plus the minute the time already has: opening the dials never changes a 13:05
+      set2 = smooth => {
+        [h, m] = (inp.value || '09:00').split(':').map(Number);
+        if (!mD.has(m)) { mD.fill(list([...new Set([0, 15, 30, 45, m])].sort((a, b) => a - b)), true); smooth = false; }
+        hD.show(h, smooth); mD.show(m, smooth);
+      };
       pair.append(hD.el, mD.el);
     }
     acts.firstChild.onclick = () => {
-      const now = localParts(Date.now());
-      put(inp, inp.type === 'date' ? isoDay(dnOf(now.year, now.month - 1, now.day)) : `${two(now.hour)}:${two(now.minute)}`);
+      const now = localParts(Date.now()), q = Math.min(95, Math.round((now.hour * 60 + now.minute) / 15));   // the nearest quarter hour, still today
+      put(inp, inp.type === 'date' ? isoDay(dnOf(now.year, now.month - 1, now.day)) : `${two(Math.floor(q / 4))}:${two(q % 4 * 15)}`);
       set2(true);
     };
     acts.lastChild.onclick = () => { close(); btn.focus(); };
@@ -1012,6 +1065,36 @@ function attachDials(form) {
     open = { inp, btn, box }; btn.setAttribute('aria-expanded', true);
     box.scrollIntoView({ block: 'nearest' });
   }
+  // the field itself becomes a text box; leaving it or Enter takes the time, Escape keeps the old one
+  function type(inp, btn) {
+    close();
+    const el = document.createElement('input');
+    el.type = 'text'; el.inputMode = 'numeric'; el.enterKeyHint = 'done'; el.autocomplete = 'off'; el.maxLength = 8;
+    el.className = 'dtype'; el.value = text(inp); el.setAttribute('aria-label', inp.getAttribute('aria-label'));
+    let done = false;
+    const end = keep => {
+      if (done) return; done = true;
+      const v = keep && readTime(el.value);
+      el.remove(); btn.hidden = false;
+      if (v) put(inp, v);
+    };
+    el.addEventListener('input', () => el.classList.remove('bad'));
+    el.addEventListener('blur', () => end(true));
+    el.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); if (readTime(el.value)) { end(true); btn.focus(); } else el.classList.add('bad'); }
+      if (e.key === 'Escape') { e.stopPropagation(); end(false); btn.focus(); }
+    });
+    btn.hidden = true; btn.after(el); el.focus(); el.setSelectionRange(0, el.value.length);
+  }
+  // The second tap is caught wherever it lands: the first one may have closed other dials and moved the row.
+  let last = null;                                   // {inp, btn, t, x, y}: the latest tap on a time
+  form.addEventListener('click', e => {
+    const l = last; last = null;
+    if (l && e.detail && e.timeStamp - l.t < 400 && Math.hypot(e.clientX - l.x, e.clientY - l.y) < 30) {
+      e.preventDefault(); e.stopPropagation(); return type(l.inp, l.btn);
+    }
+    for (const [inp, btn] of btns) if (inp.type === 'time' && e.target === btn) last = { inp, btn, t: e.timeStamp, x: e.clientX, y: e.clientY };
+  }, true);
   for (const inp of inputs) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'dfield'; b.setAttribute('aria-expanded', false);
@@ -1052,6 +1135,18 @@ function whenText(e) {
   const same = d(e.s) === d(e.en - 1);
   return same ? `${d(e.s)} · ${hhmm(e.s)}–${hhmm(e.en)}` : `${d(e.s)} ${hhmm(e.s)} – ${d(e.en)} ${hhmm(e.en)}`;
 }
+// Web links open in the browser. On the iPhone and iPad a wheel started from the Home Screen would show
+// them in a browser sheet of its own; a page can't ask for the default browser there, only for Safari
+// (x-safari-https, iOS 17 and later). Everywhere else a new tab does it. Map links are left to Apple Maps.
+const homeApp = (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches)
+  && (/iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1))
+  && +(navigator.userAgent.match(/(?:Version\/| OS )(\d+)/) || [])[1] >= 17;
+function openWeb(url) { if (homeApp) location.href = 'x-safari-' + url; else window.open(url, '_blank', 'noopener'); }
+if (homeApp) document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a[href^="http"]');
+  if (!a || e.defaultPrevented || a.hostname === 'maps.apple.com') return;
+  e.preventDefault(); openWeb(a.href);
+});
 // Repeat rule in words
 function repeatText(rule) {
   const x = Object.fromEntries(rule.split(';').map(v => v.split('='))), n = +x.INTERVAL || 1;
@@ -1087,6 +1182,9 @@ function lockedWhy(e) {
 // other calendars holding the same event: they show it once this one is deleted or no longer matches
 const copiesOf = e => [...new Set(allEvents.filter(x => dups.has(x) && x.cal !== e.cal && x.allDay === e.allDay && x.s === e.s && (x.uid === e.uid || (x.title || '').trim().toLowerCase() === (e.title || '').trim().toLowerCase())).map(x => (calendars.find(c => c.id === x.cal) || {}).name))].filter(Boolean);
 
+// small calendar-app button at the top left of the event dialogs, showing the event's day
+const canOpen = e => !embed || (connOf(e) || {}).source === 'google';
+const calButton = e => canOpen(e) ? `<button type="button" class="calapp" aria-label="Open in calendar" title="Open in calendar"><span aria-hidden="true"><i>${fmt(e.d0, { month: 'short' })}</i><b>${ymd(e.d0).d}</b></span></button>` : '';
 let curEv = null, evHtml = '';                // the event in the popup
 const evSame = e => [e.cal, e.key, e.uid, e.rid || (e.uid && e.key ? '' : e.start)].join('|');
 function eventHtml(e) {
@@ -1095,7 +1193,7 @@ function eventHtml(e) {
   const row = (t, d) => d ? `<dt>${t}</dt><dd>${d}</dd>` : '';
   const person = p => esc(p.name) + (REPLY[p.status] ? ` <small>(${REPLY[p.status]})</small>` : '');
   const people = e.people || [], alerts = e.alerts || [];
-  return `<div class="hd"><h2>${sw(e)}${esc(e.title || '(no title)')}</h2><button class="x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div><p class="when">${esc(whenText(e))}</p>
+  return `<div class="hd">${calButton(e)}<h2>${sw(e)}${esc(e.title || '(no title)')}</h2><button class="x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div><p class="when">${esc(whenText(e))}</p>
     <dl>${row('Calendar', cal && esc(cal.name) + (conn ? ` <small>(${sourceName(conn)})</small>` : ''))}
     ${row('Repeats', e.repeat && esc(repeatText(e.repeat)) + (e.moved ? ' <small>(this one was changed)</small>' : ''))}
     ${row('Where', e.location && `<a href="https://maps.apple.com/?q=${encodeURIComponent(e.location)}" target="_blank" rel="noopener">${esc(e.location)}</a>`)}
@@ -1106,7 +1204,7 @@ function eventHtml(e) {
     ${row('Status', e.status && e.status !== 'CONFIRMED' && esc(e.status[0] + e.status.slice(1).toLowerCase()))}
     ${row('Notes', e.description && `<span class="desc">${webLinks(e.description)}</span>`)}</dl>
     ${why ? `<p class="why">${esc(why)}</p>` : ''}
-    <div class="acts">${why ? '' : '<button class="edit go">Edit</button>'}${embed && !(conn && conn.source === 'google') ? '' : '<button class="open">Open in calendar</button>'}</div>`;
+    ${why ? '' : '<div class="acts"><button class="edit go">Edit</button></div>'}`;
 }
 function paintEvent(e) {
   const card = $('evsheet').querySelector('.card'), html = eventHtml(e);
@@ -1115,7 +1213,7 @@ function paintEvent(e) {
   evHtml = html; card.innerHTML = html;
   card.querySelector('.x').onclick = closeEvent;
   const on = (q, fn) => { const b = card.querySelector(q); if (b) b.onclick = fn; };
-  on('.open', () => openInCalendar(curEv));
+  on('.calapp', () => openInCalendar(curEv));
   on('.edit', () => openEdit(curEv));
 }
 function showEvent(e) {
@@ -1218,10 +1316,11 @@ function rollEvent(n) {
     if (e.ctrlKey) return e.preventDefault();
     const d = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
     // a pause starts a new scroll; judged by when the events happened, as a busy page handles them late
-    if (e.timeStamp - seen > 220) { acc = 0; spent = own = false; last = 0; }
+    // (right after a roll the page is busiest, so a gap there means nothing)
+    if (e.timeStamp - seen > 320 && !(spent && e.timeStamp - since < 600)) { acc = 0; spent = own = false; last = 0; }
     seen = e.timeStamp;
     clearTimeout(idle);
-    idle = setTimeout(() => { acc = 0; if (curEv && !rolling) pull(0, 260); }, 220);
+    idle = setTimeout(() => { if (curEv && !rolling) pull(0, 260); }, 220);
     if (spent) {
       const push = e.timeStamp - since > 450 && Math.abs(d) > last * 1.6 + 12;
       last = Math.abs(d);
@@ -1241,7 +1340,7 @@ function rollEvent(n) {
 function askFirst(title, text, choices) {
   const box = $('confirm'), back = document.activeElement;
   box.innerHTML = `<div class="card" role="alertdialog" aria-modal="true" aria-labelledby="c-t" aria-describedby="c-d"><h2 id="c-t">${esc(title)}</h2><div id="c-d">${text.filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('')}</div><p class="err" role="alert"></p>
-    <div class="acts">${choices.map((c, i) => `<button data-i="${i}" class="${c.danger ? 'danger' : 'go'}">${esc(c.text)}</button>`).join('')}<button class="x">Cancel</button></div></div>`;
+    <div class="acts${choices.length > 1 ? '' : ' two'}">${choices.length > 1 ? '' : '<button class="x">Cancel</button>'}${choices.map((c, i) => `<button data-i="${i}" class="${c.danger ? 'danger' : 'go'}">${esc(c.text)}</button>`).join('')}${choices.length > 1 ? '<button class="x">Cancel</button>' : ''}</div></div>`;
   box.classList.remove('hidden');
   const all = [...box.querySelectorAll('button')], err = box.querySelector('.err');
   let busy = false;
@@ -1272,12 +1371,8 @@ async function changeEvent(method, e, body) {
   catch (_) { throw new Error('Couldn\'t reach the server. Check your connection, or sign in again in settings, then try again.'); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
-  const c = store.conns[conn.id], items = c && (c.items[cal] = c.items[cal] || {});
-  if (items) {
-    if (j.deleted || j.key !== e.key) delete items[e.key];
-    if (j.text) (body.to ? c.items[body.to] = c.items[body.to] || {} : items)[j.key] = parseCalendar(j.text);
-    await idb.set(storeKey(), store);
-  }
+  if (j.deleted || j.key !== e.key) await applyLocal(conn.id, cal, e.key, null);
+  if (j.text) await applyLocal(conn.id, body.to || cal, j.key, parseCalendar(j.text));
   return j;
 }
 const othersNote = e => (e.people || []).length ? 'Other people are on this event. iCloud may tell them about this.' : '';
@@ -1286,7 +1381,7 @@ function askDelete(e) {
   const go = scope => async () => {
     await changeEvent('DELETE', e, { scope });
     closeAdd(); closeEvent();
-    expandedFor = null; expandEvents(); syncEvents(true);
+    refreshAfterEdit();
   };
   const what = `"${e.title || '(no title)'}", ${whenText(e)}`;
   if (e.repeat && e.rid) askFirst('Delete repeating event?', [what, copiesNote(e), othersNote(e), 'This can\'t be undone here.'], [
@@ -1299,7 +1394,7 @@ function askDelete(e) {
 function openInCalendar(e) {
   const conn = connOf(e), t = ymd(Math.floor((e.s + (e.allDay ? 0 : 0)) / DAY));
   if (embed) { if (conn && conn.source === 'google') embed.go(`https://calendar.google.com/calendar/r/day/${t.y}/${t.m + 1}/${t.d}`); return; }
-  if (conn && conn.source === 'google') { window.open(`https://calendar.google.com/calendar/r/day/${t.y}/${t.m + 1}/${t.d}`, '_blank', 'noopener'); return; }
+  if (conn && conn.source === 'google') { openWeb(`https://calendar.google.com/calendar/r/day/${t.y}/${t.m + 1}/${t.d}`); return; }
   if (/iPhone|iPad|Macintosh/.test(navigator.userAgent)) { location.href = 'calshow:' + Math.round(e.s / 1000 - 978307200); return; }
   const z = ms => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
   const dd = ms => new Date(ms).toISOString().slice(0, 10).replace(/-/g, '');
@@ -1348,7 +1443,7 @@ function openAdd(old) {                      // old: the event to edit, or none 
   const all0 = !!old && old.allDay, def0 = selDn * DAY + (isToday ? Math.min(now.hour + 1, 23) : 9) * 36e5;
   // an all-day event switched to a set time starts at 9:00
   const t0 = !old ? def0 : all0 ? old.s + 9 * 36e5 : clock(old.s), t1 = !old ? t0 + 36e5 : all0 ? old.en - DAY + 10 * 36e5 : clock(old.en);
-  sheet.innerHTML = `<form class="card" novalidate>${old ? '<h2>Edit event</h2>' : ''}
+  sheet.innerHTML = `<form class="card" novalidate>${old ? `<div class="hd">${calButton(old)}<h2>Edit event</h2></div>` : ''}
     <input id="a-title" type="text" placeholder="Title" aria-label="Title" maxlength="300" autocomplete="off" enterkeyhint="done" value="${old ? esc(old.title === '(no title)' ? '' : old.title) : NEW_TITLE}">
     <label class="row"><span>All day</span><input id="a-all" type="checkbox"${all0 ? ' checked' : ''}></label>
     <div class="row"><span>Starts</span><span class="dt"><input id="a-d0" type="date" aria-label="Start date" value="${iso(t0).slice(0, 10)}"><input id="a-t0" type="time" aria-label="Start time" value="${iso(t0).slice(11, 16)}"></span></div>
@@ -1357,7 +1452,7 @@ function openAdd(old) {                      // old: the event to edit, or none 
     ${old ? `<label class="row"><span>Where</span><input id="a-loc" type="text" maxlength="500" autocomplete="off" value="${esc(old.location || '')}"></label>
     <label class="col"><span>Notes</span><textarea id="a-notes" rows="3" maxlength="5000">${esc(old.description || '')}</textarea></label>` : ''}
     <p class="note" id="a-note">Times are ${esc(place().name)} time.</p><p class="note err" id="a-err" role="alert"></p>
-    <div class="acts"><button type="submit" class="go">${old ? 'Save' : 'Add'}</button><button type="button" class="x">Cancel</button></div>${old ? '<button type="button" class="del">Delete event</button>' : ''}</form>`;
+    <div class="acts"><button type="button" class="x">Cancel</button><button type="submit" class="go">${old ? 'Save' : 'Add'}</button></div>${old ? '<button type="button" class="del">Delete event</button>' : ''}</form>`;
   const wall = i => Date.parse(`${$('a-d' + i).value}T${$('a-all').checked ? '00:00' : $('a-t' + i).value}Z`);
   // moving the start moves the end along, keeping the length
   let len = Math.max(0, all0 ? old.en - old.s - DAY : t1 - t0);
@@ -1372,7 +1467,10 @@ function openAdd(old) {                      // old: the event to edit, or none 
   };
   $('a-t0').hidden = $('a-t1').hidden = $('a-note').hidden = all0;
   const form = sheet.querySelector('form'), first = old && { s: wall(0), en: wall(1) };
-  if (old) form.querySelector('.del').onclick = () => askDelete(old);
+  if (old) {
+    form.querySelector('.del').onclick = () => askDelete(old);
+    const b = form.querySelector('.calapp'); if (b) b.onclick = () => openInCalendar(old);
+  }
   attachDials(form);
   form.querySelector('.x').onclick = closeAdd;
   form.oninput = () => { $('a-err').textContent = ''; };
@@ -1396,12 +1494,10 @@ function openAdd(old) {                      // old: the event to edit, or none 
       if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
       try { localStorage.setItem('wheel.lastCal', cal.id); } catch (_) { /* ignore */ }
       // show it now; the next sync brings the same item under the same key
-      const c = store.conns[cal.conn];
-      if (c) { (c.items[cal.cal] = c.items[cal.cal] || {})[j.key] = parseCalendar(j.text); await idb.set(storeKey(), store); }
+      await applyLocal(cal.conn, cal.cal, j.key, parseCalendar(j.text));
       if (form.isConnected) closeAdd();
       goTo(level, Math.floor(s / DAY), 400);
-      expandedFor = null; expandEvents();
-      syncEvents(true);
+      refreshAfterEdit();
     } catch (x) { if (form.isConnected) { err(x.message); saving(false); } }
   };
   sheet.classList.remove('hidden');
@@ -1428,11 +1524,10 @@ async function saveEdit(old, form, first, all, s, en, title, cal) {
     const j = await changeEvent('PUT', old, { scope, ...b });
     closeAdd();
     curEv = null;                                // find it again below: its time may have changed
-    expandedFor = null; expandEvents();
+    refreshAfterEdit();
     const list = allEvents.filter(x => x.cal === (newCal ? cal.id : old.cal) && x.key === j.key && x.uid === old.uid);
     const e = list.find(x => scope === 'one' && old.rid ? x.rid === old.rid : moved ? x.d0 === Math.floor(s / DAY) : x.s === old.s) || list[0];
     if (e) { if (shown(e)) showEvent(e); else closeEvent(); if (moved) goTo(level, e.d0, 400); } else closeEvent();
-    syncEvents(true);
   };
   if (newCal && old.rid) {                      // a series sits in one calendar as a whole
     if (moved && (all !== old.allDay || Math.floor(s / DAY) !== Math.floor(first.s / DAY)) || old.moved && Object.keys(b).length > 1) throw new Error('Changing the calendar applies to every event in the series, the other change to this one only. Save them one at a time.');
@@ -1593,6 +1688,15 @@ function panelFade() {
   const L = $('panel').querySelector('.dlist');
   if (!L) return;
   let m = '';
+  // oblong: the day rows end before the fade at the curve, measured at the selected day's height
+  let ml = '', mr = '';
+  if (panelArc && $('panel').classList.contains('oblong')) {
+    const { cx, cy, r } = panelArc, q = L.parentElement.getBoundingClientRect(), top = L.getBoundingClientRect().top;
+    const dy = Math.min(r * .62, Math.abs((top + cy + r) / 2 - cy) + 22), half = Math.sqrt((r - 34) ** 2 - dy * dy);
+    ml = Math.max(0, cx - half - q.left).toFixed(0) + 'px'; mr = Math.max(0, q.right - cx - half).toFixed(0) + 'px';
+  }
+  if (L.style.marginLeft !== ml) L.style.marginLeft = ml;
+  if (L.style.marginRight !== mr) L.style.marginRight = mr;
   if (panelArc) {
     const b = L.getBoundingClientRect(), { cx, cy, r } = panelArc;
     m = `linear-gradient(#0000, #000 16px), radial-gradient(circle ${r.toFixed(1)}px at ${(cx - b.left).toFixed(1)}px ${(cy - b.top).toFixed(1)}px, #000 ${(r - 34).toFixed(1)}px, #0000 ${(r - 4).toFixed(1)}px)`;
