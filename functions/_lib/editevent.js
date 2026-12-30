@@ -1,9 +1,9 @@
-// Changes or deletes an event inside its iCalendar file, touching only what was asked: alerts, invitees,
-// time zones and anything else in the file stay as they are.
+// Changes or deletes an event inside its iCalendar file, touching only what was asked: invitees,
+// other alerts, time zones and anything else in the file stay as they are.
 //   b.rid:   which occurrence of a repeating event (see ics.js), or null for a single event
 //   b.scope: 'one' (that occurrence), 'future' (it and all later ones, delete only) or 'all'
-import { parseCalendar, expand, parseWall, toUtc } from './ics.js';
-import { ZONES, vtimezone, escText, fold, wall, oneLine, cleanNotes } from './newevent.js';
+import { parseCalendar, expand, parseWall, toUtc, alertOf } from './ics.js';
+import { ZONES, MAX_ALERTS, alertOk, alarmLines, vtimezone, escText, fold, wall, oneLine, cleanNotes } from './newevent.js';
 
 const STALE = 'This event has changed in iCloud. Refresh and try again.';
 const DAY = 864e5;
@@ -88,15 +88,42 @@ function open(text, b) {
   if (repeats && rid === null && b.scope !== 'all') throw new Error(STALE);
   return { parts, evs, master, repeats, rid, own };
 }
-function stamp(ev, now) {
+function stamp(ev, now, revised = true) {
   put(ev, 'DTSTAMP', `DTSTAMP:${compact(now)}Z`);
   put(ev, 'LAST-MODIFIED', `LAST-MODIFIED:${compact(now)}Z`);
-  put(ev, 'SEQUENCE', 'SEQUENCE:' + ((parseInt((lineOf(ev, 'SEQUENCE') || '').split(':')[1], 10) || 0) + 1));
+  if (revised) put(ev, 'SEQUENCE', 'SEQUENCE:' + ((parseInt((lineOf(ev, 'SEQUENCE') || '').split(':')[1], 10) || 0) + 1));
+}
+
+// ---------------------------------------------------------------- alerts
+// An event's alerts as { from, to (its lines), value (as ics.js reads it; null for one it doesn't list), uid, of }
+function alarmsOf(ev) {
+  const out = [], len = lengthOf(ev), text = (ls, n) => { const l = ls.find(x => nameOf(x) === n); return l ? l.slice(l.indexOf(':') + 1) : null; };
+  let depth = 0, from = -1;
+  ev.lines.forEach((l, i) => {
+    if (/^BEGIN:/.test(l)) { if (!depth++ && l === 'BEGIN:VALARM') from = i; }
+    else if (/^END:/.test(l) && !--depth && from >= 0) {
+      const ls = ev.lines.slice(from, i + 1), [t] = parseCalendar(['BEGIN:VEVENT', ...ls, 'END:VEVENT'].join('\n'))[0]._alarms;
+      out.push({ from, to: i, value: t ? alertOf(t, len) : null, uid: text(ls, 'UID') || text(ls, 'X-WR-ALARMUID'), of: text(ls, 'RELATED-TO') });
+      from = -1;
+    }
+  });
+  return out;
+}
+const alertKey = ev => JSON.stringify(alarmsOf(ev).map(a => a.value).filter(v => v !== null).map(String).sort());
+// Takes out the alerts in `remove` (with their snoozes) and adds those in `add` that aren't there yet.
+function changeAlerts(ev, { add, remove }) {
+  const all = alarmsOf(ev), gone = all.filter(a => a.value !== null && remove.includes(a.value));
+  const drop = all.filter(a => gone.includes(a) || (a.of && gone.some(g => g.uid === a.of)));
+  const left = all.filter(a => !drop.includes(a) && a.value !== null).map(a => a.value), fresh = [...new Set(add)].filter(m => !left.includes(m));
+  if (fresh.length && left.length + fresh.length > MAX_ALERTS) throw new Error(`An event can have at most ${MAX_ALERTS} alerts here`);
+  for (const a of drop.reverse()) ev.lines.splice(a.from, a.to - a.from + 1);
+  const t = prop(ev, 'SUMMARY'), title = t ? t.value.replace(/\\([\\;,])/g, '$1').replace(/\\n/gi, ' ') : 'Event';
+  for (const m of fresh) ev.lines.push(...alarmLines(m, title));
 }
 
 // ---------------------------------------------------------------- edit
-// b also holds only what changed: title, location, notes, and allDay + start + end + tz together
-// (same form as buildEvent in newevent.js).
+// b also holds only what changed: title, location, notes, allDay + start + end + tz together
+// (same form as buildEvent in newevent.js), and alerts: { add: [minutes before], remove: [values as ics.js reads them] }.
 export function editItem(text, b, now = Date.now()) {
   if (b.scope !== 'one' && b.scope !== 'all') throw new Error('Choose which events to change');
   const f = open(text, b), { parts, evs, master, repeats, rid } = f;
@@ -114,7 +141,14 @@ export function editItem(text, b, now = Date.now()) {
     const ms = v => { const d = new Date(v); return toUtc({ y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate(), h: d.getUTCHours(), mi: d.getUTCMinutes(), s: 0 }, b.tz); };
     time = allDay ? { allDay, s, e: e + DAY } : { allDay, s: ms(s), e: ms(e) };
   }
-  if (!fields.length && !time) return text;
+  let alerts = null;
+  if (b.alerts !== undefined) {
+    const { add = [], remove = [] } = b.alerts || {}, allDay = time ? time.allDay : formOf(prop(f.own || master || evs[0], 'DTSTART')).kind === 'date';
+    if (!Array.isArray(add) || !Array.isArray(remove) || !add.every(m => alertOk(m, allDay))) throw new Error('Alerts must be whole minutes before the start');
+    if (add.length || remove.length) alerts = { add, remove };
+  }
+  if (!fields.length && !time && !alerts) return text;
+  const revised = !!(fields.length || time);     // alerts are the person's own: no new revision for the people invited
 
   const line = (name, v) => v ? `${name}:${escText(v)}` : null;
   const setTime = (ev, s, e, asDate) => {
@@ -141,8 +175,9 @@ export function editItem(text, b, now = Date.now()) {
       parts.splice(parts.lastIndexOf(evs[evs.length - 1]) + 1, 0, ev);
     }
     for (const [n, v] of fields) put(ev, n, line(n, v));
+    if (alerts) changeAlerts(ev, alerts);          // before the time: an alert may count from the old end
     if (time) setTime(ev, time.s, time.e, time.allDay);
-    stamp(ev, now);
+    stamp(ev, now, revised);
     return join(parts);
   }
 
@@ -152,6 +187,11 @@ export function editItem(text, b, now = Date.now()) {
     const was = lineOf(master, n);
     put(master, n, line(n, v));
     for (const o of others) if (lineOf(o, n) === was) put(o, n, line(n, v));       // leave what was changed for one day only
+  }
+  if (alerts) {
+    const was = alertKey(master);
+    for (const o of others) if (alertKey(o) === was) changeAlerts(o, alerts);
+    changeAlerts(master, alerts);
   }
   if (time) {
     const p = prop(master, 'DTSTART'), form = formOf(p), start = instant(p), len = lengthOf(master);
@@ -172,7 +212,7 @@ export function editItem(text, b, now = Date.now()) {
     const fe = lineOf(master, 'DTEND') ? formOf(prop(master, 'DTEND')) : form;
     put(master, 'DURATION', null); put(master, 'DTEND', write('DTEND', instant(prop(master, 'DTSTART')) + newLen, fe));
   }
-  for (const ev of evs) stamp(ev, now);
+  for (const ev of evs) stamp(ev, now, revised);
   return join(parts);
 }
 
