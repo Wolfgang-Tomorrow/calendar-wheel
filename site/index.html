@@ -42,7 +42,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
 #safe{position:fixed;bottom:0;left:0;width:1px;height:env(safe-area-inset-bottom);visibility:hidden}
 #safetop{position:fixed;top:0;left:0;width:1px;height:env(safe-area-inset-top);visibility:hidden}
-#stage{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#stage{position:absolute;inset:0;width:100%;height:100%;background:var(--bg);touch-action:none;display:block}
 #stage path,#stage circle{vector-effect:non-scaling-stroke}
 #stage text{text-anchor:middle;dominant-baseline:central;fill:var(--ink)}
 
@@ -383,6 +383,10 @@ body:has(#addsheet:not(.hidden)) #evsheet{opacity:0;pointer-events:none}
 /* Cancel on the left, a third of the width; the action on the right */
 #addsheet .acts .x:not(:only-child){flex:1 1 0;min-width:0;padding:0 6px}#addsheet .acts .go{flex:2 1 0}
 #confirm .acts.two{grid-template-columns:1fr 2fr}
+/* the iPhone Home Screen app: iOS paints the strip behind the clock in the page's own background colour (never seen
+   elsewhere: #stage covers it), so where the panel reaches the top edge that colour is the panel's */
+:root{--strip:#f9faf5}:root[data-mode=dark]{--strip:#24272b}
+:root.paneltop:not(:has(#settings:not(.hidden))),:root.paneltop:not(:has(#settings:not(.hidden))) body{background:var(--strip)}
 
 </style>
 </head>
@@ -1440,9 +1444,9 @@ function render() {
 //    zoom), the header fills the top like the cap and only the day list sits inside the wheel.
 let panelShape = '', panelArc = null, panelCap = null, panelSplit = null;
 function shapePanel(cx, cy) {
-  const p = $('panel');
-  if (isWide()) { if (panelShape) { p.removeAttribute('style'); p.classList.remove('oblong', 'split'); panelShape = ''; panelArc = panelCap = panelSplit = null; panelFade(); } return; }
-  const W = view.W, H = view.H, safe = $('safe').getBoundingClientRect().height;
+  const p = $('panel'), strip = on => document.documentElement.classList.toggle('paneltop', on);   // colours the strip behind the phone's clock
+  if (isWide()) { strip(false); if (panelShape) { p.removeAttribute('style'); p.classList.remove('oblong', 'split'); panelShape = ''; panelArc = panelCap = panelSplit = null; panelFade(); } return; }
+  const W = view.W, H = view.H;
   const rimR = R.rim * st.k, gap = 10;
   let r = 0;
   panelArc = panelCap = panelSplit = null;
@@ -1481,8 +1485,8 @@ function shapePanel(cx, cy) {
     const dip = x => r - Math.sqrt(Math.max(0, r * r - x * x)), top0 = cy - r;   // x = distance from the wheel's middle
     // oblong: when the arch is tight, the header goes on two lines that fill it ("Week n" alone at
     // the top, then month, season and year), if that lets it start clearly higher
-    const one = Math.max(safe + 10, top0 + dip(Math.abs(W / 2 - cx) + Math.min(W - 36, 340) / 2) + 6);
-    const two = Math.max(safe + 10, top0 + dip(off + 56) + 4, top0 + dip(off + hw) + 6 - 27);
+    const one = Math.max(headTop, top0 + dip(Math.abs(W / 2 - cx) + Math.min(W - 36, 340) / 2) + 6);
+    const two = Math.max(headTop, top0 + dip(off + 56) + 4, top0 + dip(off + hw) + 6 - 27);
     oblong = one - two > 24;
     const ptop = oblong ? two : one;
     const padL = Math.max(18, cx - r + 12), padR = Math.max(18, W - cx - r + 12);
@@ -1493,6 +1497,7 @@ function shapePanel(cx, cy) {
     key = 'card';
     css = { height: '', maxHeight: '', clipPath: '', padding: '' };
   }
+  strip(!oblong);
   if (key !== panelShape) {
     Object.assign(p.style, css); p.classList.toggle('oblong', oblong); p.classList.toggle('split', !!panelSplit);
     panelShape = key; if (pBase !== null) paintPanel(); else panelFade();

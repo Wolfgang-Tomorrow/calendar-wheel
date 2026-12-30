@@ -10,7 +10,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
 #safe{position:fixed;bottom:0;left:0;width:1px;height:env(safe-area-inset-bottom);visibility:hidden}
 #safetop{position:fixed;top:0;left:0;width:1px;height:env(safe-area-inset-top);visibility:hidden}
-#stage{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#stage{position:absolute;inset:0;width:100%;height:100%;background:var(--bg);touch-action:none;display:block}
 #stage path,#stage circle{vector-effect:non-scaling-stroke}
 #stage text{text-anchor:middle;dominant-baseline:central;fill:var(--ink)}
 
@@ -351,3 +351,7 @@ body:has(#addsheet:not(.hidden)) #evsheet{opacity:0;pointer-events:none}
 /* Cancel on the left, a third of the width; the action on the right */
 #addsheet .acts .x:not(:only-child){flex:1 1 0;min-width:0;padding:0 6px}#addsheet .acts .go{flex:2 1 0}
 #confirm .acts.two{grid-template-columns:1fr 2fr}
+/* the iPhone Home Screen app: iOS paints the strip behind the clock in the page's own background colour (never seen
+   elsewhere: #stage covers it), so where the panel reaches the top edge that colour is the panel's */
+:root{--strip:#f9faf5}:root[data-mode=dark]{--strip:#24272b}
+:root.paneltop:not(:has(#settings:not(.hidden))),:root.paneltop:not(:has(#settings:not(.hidden))) body{background:var(--strip)}

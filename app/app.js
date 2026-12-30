@@ -620,9 +620,9 @@ function render() {
 //    zoom), the header fills the top like the cap and only the day list sits inside the wheel.
 let panelShape = '', panelArc = null, panelCap = null, panelSplit = null;
 function shapePanel(cx, cy) {
-  const p = $('panel');
-  if (isWide()) { if (panelShape) { p.removeAttribute('style'); p.classList.remove('oblong', 'split'); panelShape = ''; panelArc = panelCap = panelSplit = null; panelFade(); } return; }
-  const W = view.W, H = view.H, safe = $('safe').getBoundingClientRect().height;
+  const p = $('panel'), strip = on => document.documentElement.classList.toggle('paneltop', on);   // colours the strip behind the phone's clock
+  if (isWide()) { strip(false); if (panelShape) { p.removeAttribute('style'); p.classList.remove('oblong', 'split'); panelShape = ''; panelArc = panelCap = panelSplit = null; panelFade(); } return; }
+  const W = view.W, H = view.H;
   const rimR = R.rim * st.k, gap = 10;
   let r = 0;
   panelArc = panelCap = panelSplit = null;
@@ -661,8 +661,8 @@ function shapePanel(cx, cy) {
     const dip = x => r - Math.sqrt(Math.max(0, r * r - x * x)), top0 = cy - r;   // x = distance from the wheel's middle
     // oblong: when the arch is tight, the header goes on two lines that fill it ("Week n" alone at
     // the top, then month, season and year), if that lets it start clearly higher
-    const one = Math.max(safe + 10, top0 + dip(Math.abs(W / 2 - cx) + Math.min(W - 36, 340) / 2) + 6);
-    const two = Math.max(safe + 10, top0 + dip(off + 56) + 4, top0 + dip(off + hw) + 6 - 27);
+    const one = Math.max(headTop, top0 + dip(Math.abs(W / 2 - cx) + Math.min(W - 36, 340) / 2) + 6);
+    const two = Math.max(headTop, top0 + dip(off + 56) + 4, top0 + dip(off + hw) + 6 - 27);
     oblong = one - two > 24;
     const ptop = oblong ? two : one;
     const padL = Math.max(18, cx - r + 12), padR = Math.max(18, W - cx - r + 12);
@@ -673,6 +673,7 @@ function shapePanel(cx, cy) {
     key = 'card';
     css = { height: '', maxHeight: '', clipPath: '', padding: '' };
   }
+  strip(!oblong);
   if (key !== panelShape) {
     Object.assign(p.style, css); p.classList.toggle('oblong', oblong); p.classList.toggle('split', !!panelSplit);
     panelShape = key; if (pBase !== null) paintPanel(); else panelFade();
