@@ -35,8 +35,8 @@
    PICTURE the wheel fills the screen, its rim resting just above the bottom edge
    COLOUR white paper, graphite hairlines, one signal red; same idea at night
    TYPE   Jost throughout; four sizes */
-:root{--bg:#f9faf5;--ink:#1e2227;--soft:#6a7079;--faint:#9aa0a8;--accent:#d33a26;--panel:rgba(255,255,255,.94);--line:rgba(30,34,39,.14);--wk:rgba(30,34,39,.055);--hol:rgba(211,58,38,.15);--us:#2c69ad;--usfill:rgba(44,105,173,.15);--mseg:rgba(30,34,39,.03)}
-:root[data-mode=dark]{--bg:#131518;--ink:#e6e9ee;--soft:#a3abb6;--faint:#6f7782;--accent:#ff6a52;--panel:rgba(30,33,38,.95);--line:rgba(230,233,238,.14);--wk:rgba(230,233,238,.06);--hol:rgba(255,106,82,.2);--us:#86b8ee;--usfill:rgba(134,184,238,.2);--mseg:rgba(230,233,238,.035)}
+:root{--bg:#f9faf5;--ink:#1e2227;--soft:#6a7079;--faint:#9aa0a8;--accent:#d33a26;--panel:rgba(255,255,255,.94);--line:rgba(30,34,39,.14);--wk:rgba(30,34,39,.055);--hol:rgba(211,58,38,.15);--us:#2c69ad;--year:#b8860b;--usfill:rgba(44,105,173,.15);--mseg:rgba(30,34,39,.03)}
+:root[data-mode=dark]{--bg:#131518;--ink:#e6e9ee;--soft:#a3abb6;--faint:#6f7782;--accent:#ff6a52;--panel:rgba(30,33,38,.95);--line:rgba(230,233,238,.14);--wk:rgba(230,233,238,.06);--hol:rgba(255,106,82,.2);--us:#86b8ee;--year:#e3b341;--usfill:rgba(134,184,238,.2);--mseg:rgba(230,233,238,.035)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.4 'Jost',system-ui,sans-serif}
 body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
@@ -50,7 +50,7 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 .tick{fill:none;stroke:var(--ink);stroke-width:.6}.tick.mon{stroke-width:1.1}
 .mline{fill:none;stroke:var(--ink);stroke-width:1.3}
 .sline{fill:none;stroke:var(--ink);stroke-width:1.6}
-.ystart{fill:none;stroke:var(--accent);stroke-width:2}
+.ystart{fill:none;stroke:var(--year);stroke-width:3}
 .wkend{fill:var(--wk)}
 /* seasons: soft fills, the current season vivid */
 .sfill{stroke:none}
@@ -64,7 +64,7 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #stage .mlab.cur{fill:#fff;font-weight:600}.holfill{fill:var(--hol)}.holfill.us{fill:var(--usfill)}.mseg{fill:var(--mseg)}
 .moon .sky{fill:#14161a}.moon .shade{fill:#14161a;opacity:.9}.moon .glow{fill:#fff;opacity:.6}.moon .edge{fill:none;stroke:#14161a;stroke-width:.8}
 .mi{width:1.25em;height:1.25em;vertical-align:-.27em}:root[data-mode=dark] .moon .edge{stroke:#59616c}:root[data-mode=dark] .moon .sky{stroke:#59616c;stroke-width:.8}
-#stage .dnum{font-size:13px;font-weight:500}#stage .dnum.we{fill:var(--soft)}#stage .dnum.hol{fill:var(--accent)}#stage .dnum.hol.us{fill:var(--us)}
+#stage .dnum{font-size:10.5px;font-weight:500}#stage .dnum.we{fill:var(--soft)}#stage .dnum.hol{fill:var(--accent)}#stage .dnum.hol.us{fill:var(--us)}
 #stage .dnum.today{font-weight:700;text-decoration:underline}
 #stage .dwd{font-size:9px;fill:var(--faint)}
 #stage .evlab{font-size:13px;font-weight:500;fill:#fff}
@@ -136,6 +136,8 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #panel .day.cur .dh{color:var(--ink)}
 #panel .dh .lk{flex:none;color:inherit;font-variant-numeric:tabular-nums}
 #panel .dh .tag{font-size:11px;padding:1px 6px;border-radius:9px;background:var(--ink);color:var(--bg);font-weight:600}
+#panel .dh .tz{display:none;overflow:hidden;text-overflow:ellipsis;color:var(--soft);font-weight:400}#panel .day.cur .dh .tz{display:inline}
+#evsheet .other{display:block;padding:0;border:0;background:none;color:var(--accent);font:inherit;text-align:left;text-decoration:underline;cursor:pointer}#evsheet .other+.other{margin-top:6px}
 #panel .dh .hol{overflow:hidden;text-overflow:ellipsis}
 #panel .day li{border-top:0;padding:2px 0;gap:6px}#panel .day li .k{width:4.1em}
 #panel .day .none{color:var(--faint);font-size:13px;margin:1px 0 0;font-weight:400}
@@ -881,7 +883,16 @@ function turnOfMoment(ms) {
   const p = localParts(ms), dn = dnOf(p.year, p.month - 1, p.day);
   return turnOf(dn) + (p.hour * 60 + p.minute) / 1440 / yearLen(p.year);
 }
-const hhmm = ms => { const p = localParts(ms); return `${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}`; };
+// Events are shown on the phone's own clock, so abroad they agree with the clock on the wall; sun, moon
+// and tides stay on the chosen place's. Only what is shown changes: the events keep their own time zones.
+const phoneTz = () => { try { const z = Intl.DateTimeFormat().resolvedOptions().timeZone; return z && new Intl.DateTimeFormat('en-GB', { timeZone: z }) ? z : ''; } catch (e) { return ''; } };
+let myTz = phoneTz();                    // looked up again in newDay()
+const evTz = () => myTz || place().tz;
+const noonAt = (dn, tz) => { const p = localParts(dn * DAY + 432e5, tz); return dnOf(p.year, p.month - 1, p.day) * 1440 + p.hour * 60 + p.minute; };
+const awayOn = dn => evTz() !== place().tz && noonAt(dn, evTz()) !== noonAt(dn, place().tz);   // do the two clocks differ that day?
+const zoneOn = dn => awayOn(dn) ? evTz().split('/').pop().replace(/_/g, ' ') : place().name;    // "Budapest"
+const evTime = ms => hhmm(ms, evTz());
+const hhmm = (ms, tz) => { const p = localParts(ms, tz); return `${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}`; };
 const utcOffsetH = dn => { const p = localParts(dn * DAY + 12 * 36e5); return p.hour - 12; };
 
 // ---------------------------------------------------------------- calendar facts
@@ -1092,8 +1103,8 @@ function expandEvents() {
     const vevents = Object.entries((c.items || {})[cal.id] || {}).flatMap(([k, vs]) => vs.map(v => { v._key = k; return v; }));   // _key: the item it came from
     for (const e of c.expanded ? c.expanded[cal.id] || [] : expand(vevents, from, to)) {   // inside Claude the server has expanded them
       const s = Date.parse(e.start), en = Date.parse(e.end);
-      const d0 = e.allDay ? Math.round(s / DAY) : (p => dnOf(p.year, p.month - 1, p.day))(localParts(s));
-      const d1 = e.allDay ? Math.round(en / DAY) - 1 : (p => dnOf(p.year, p.month - 1, p.day))(localParts(Math.max(s, en - 1)));
+      const d0 = e.allDay ? Math.round(s / DAY) : (p => dnOf(p.year, p.month - 1, p.day))(localParts(s, evTz()));
+      const d1 = e.allDay ? Math.round(en / DAY) - 1 : (p => dnOf(p.year, p.month - 1, p.day))(localParts(Math.max(s, en - 1), evTz()));
       const ev = { ...e, s, en, d0, cal: id, color: cal.color };
       allEvents.push(ev);
       // multi-day only when it spans days AND lasts 36 hours or more; a shorter event that crosses
@@ -1180,7 +1191,28 @@ async function syncEvents(force) {
 let allEvents = [], dups = new Set();
 function markDuplicates() {
   dups = duplicateEvents(allEvents, calendarOrder(calendars.map(c => c.id), set.primaryCal, set.hiddenCals));   // functions/_lib/dups.js
+  markTrips();
 }
+// The same trip kept in two calendars under different names (yours and, say, TripIt's) gets one bar. "The
+// same trip" = in different calendars, the same first and last day, and a telling word in common in their
+// titles or places. The bar is the more important calendar's; its popup names the other one and opens it.
+let trips = new Map();                   // event -> the events of its trip, the one shown first
+const TRIP_WORDS = new Set(('trip travel visit visiting with from para com viagem holiday vacation week weekend possible hotel flight stay days here ' + MONTHS.join(' ')).toLowerCase().split(' '));
+const tripWords = e => new Set(`${e.title || ''} ${e.location || ''}`.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^\p{L}]+/u).filter(w => w.length > 3 && !TRIP_WORDS.has(w)));
+function markTrips() {
+  trips = new Map();
+  const order = calendarOrder(calendars.map(c => c.id), set.primaryCal, set.hiddenCals), days = new Map();
+  for (const x of spans) if (shown(x.ev)) { const k = x.d0 + ' ' + x.d1; days.set(k, [...(days.get(k) || []), x.ev]); }
+  for (const list of days.values()) {
+    const groups = [];
+    for (const e of list.sort((a, b) => order.indexOf(a.cal) - order.indexOf(b.cal))) {
+      const w = tripWords(e), to = groups.find(q => q.every(x => x.cal !== e.cal) && [...tripWords(q[0])].some(t => w.has(t)));
+      if (to) to.push(e); else groups.push([e]);
+    }
+    for (const q of groups) if (q.length > 1) for (const e of q) trips.set(e, q);
+  }
+}
+const ownBar = e => shown(e) && (!trips.has(e) || trips.get(e)[0] === e);
 const shown = e => !set.hiddenCals.includes(e.cal) && !dups.has(e);
 const eventsOn = dn => (events[dn] || []).filter(shown);
 // Looking at today or later, the wheel shows past events only from the last 30 days; on a past day, all.
@@ -1195,10 +1227,11 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { ne
 // or an open dialog: then it waits for the next look.
 let dayWas = todayDn();
 function newDay() {
-  const now = todayDn();
-  if (now === dayWas || document.hidden || g || curEv || !$('addsheet').classList.contains('hidden')) return;
+  const now = todayDn(), tz = phoneTz();
+  if ((now === dayWas && tz === myTz) || document.hidden || g || curEv || !$('addsheet').classList.contains('hidden')) return;
   const follow = selDn === dayWas;
   dayWas = now;
+  if (tz !== myTz) { myTz = tz; expandedFor = null; expandEvents(); }   // another time zone: some events move to another day
   if (follow) goTo(level, now, 600); else { hubKey = ''; draw(); }
 }
 setInterval(newDay, 3e4);
@@ -1320,11 +1353,11 @@ function build() {
   const A = dn => angT(turnOf(dn));
   const out = [], wk = [], hol = [], usHol = [], tick = [], tickL = [], dlab = [];
   // multi-day events: arcs in lanes between the days and the months, first-come lanes, at most 3
-  const vis = spans.filter(x => x.d1 >= from && x.d1 >= oldest && x.d0 < to && shown(x.ev)).sort((a, b) => a.d0 - b.d0 || b.d1 - a.d1);
-  const spanSet = new Set(vis.map(x => x.ev)), laneEnd = [], arcs = [];
+  const vis = spans.filter(x => x.d1 >= from && x.d1 >= oldest && x.d0 < to && ownBar(x.ev)).sort((a, b) => a.d0 - b.d0 || b.d1 - a.d1);
+  const spanSet = new Set(vis.map(x => x.ev)), lanes = [[], [], []], arcs = [];
+  const laneFor = (d0, d1) => { const i = lanes.findIndex(l => l.every(q => q[1] < d0 || q[0] > d1)); if (i >= 0) lanes[i].push([d0, d1]); return i; };
   for (const x of vis) {
-    let i = laneEnd.findIndex(e => e < x.d0); if (i < 0) { if (laneEnd.length >= 3) continue; i = laneEnd.length; }
-    laneEnd[i] = x.d1;
+    const i = laneFor(x.d0, x.d1); if (i < 0) continue;
     const r = 912 + i * 24, pad = 11 / r * 180 / Math.PI;
     let a0 = A(x.d0), a1 = A(x.d1 + 1); if (a1 < a0) [a0, a1] = [a1, a0];
     if (a1 - a0 > 2 * pad) { a0 += pad; a1 -= pad; } else a0 = a1 = (a0 + a1) / 2;
@@ -1343,6 +1376,12 @@ function build() {
       dlab.push(`<text class="evlab" x="${lx}" y="${ly}" data-r="${f1(am)}" transform="rotate(${f1(am)} ${lx} ${ly})"${fill}>${esc(cut ? t.slice(0, fit) : t)}</text>`);
     }
   }
+  // all-day events of a single day (birthdays, deadlines): a dot, in the first lane free that day
+  for (const e of allEvents) if (e.allDay && e.en - e.s < 36 * 36e5 && e.d0 >= from && e.d0 < to && e.d0 >= oldest && shown(e)) {
+    const i = laneFor(e.d0, e.d0); if (i < 0) continue;
+    const [x, y] = dir((A(e.d0) + A(e.d0 + 1)) / 2).map(v => f1(v * (912 + i * 24)));
+    arcs.push(`<circle class="evdot" cx="${x}" cy="${y}" r="9" style="fill:${esc(e.color || 'var(--accent)')}"/>`);
+  }
   for (let dn = from; dn < to; dn++) {
     const t = ymd(dn), a0 = A(dn), a1 = A(dn + 1), am = (a0 + a1) / 2;
     if (set.weekend && t.wd >= 5) wk.push(sector(R.dayIn, R.dayOut, a0, a1));
@@ -1360,7 +1399,7 @@ function build() {
     const mm = m0 + k, y = Math.floor(mm / 12), m = mm % 12, s = dnOf(y, m, 1), e = dnOf(y, m + 1, 1);
     const isCur = mm === cm;
     if (m % 2 || isCur) out.push(`<path class="mseg${isCur ? ' cur' : ''}" d="${sector(R.monthIn, R.dayIn, A(s), A(e))}"/>`);
-    ml.push(radial(R.monthIn, R.rim, A(s)));
+    if (m) ml.push(radial(R.monthIn, R.rim, A(s)));
     big.push(label(m === 0 ? `January ${y}` : MONTHS[m], 806, (A(s) + A(e)) / 2, 'mlab' + (isCur ? ' cur' : '')));
     if (m === 0) out.push(`<path class="ystart" d="${radial(R.seasonIn, R.rim + 30, A(s))}"/>`);
   }
@@ -1979,7 +2018,7 @@ function attachDials(form) {
       pair.append(hD.el, mD.el);
     }
     acts.firstChild.onclick = () => {
-      const now = localParts(Date.now()), q = Math.min(95, Math.round((now.hour * 60 + now.minute) / 15));   // the nearest quarter hour, still today
+      const now = localParts(Date.now(), evTz()), q = Math.min(95, Math.round((now.hour * 60 + now.minute) / 15));   // the nearest quarter hour, still today
       put(inp, inp.type === 'date' ? isoDay(dnOf(now.year, now.month - 1, now.day)) : `${two(Math.floor(q / 4))}:${two(q % 4 * 15)}`);
       set2(true);
     };
@@ -2051,13 +2090,13 @@ let evSeq = 0;
 function evKey(e) { let k = evIds.get(e); if (!k) { k = 'e' + (++evSeq); evIds.set(e, k); evById.set(k, e); } return k; }
 const connOf = e => account && account.connections.find(c => String(e.cal).startsWith(c.id + ':'));
 function whenText(e) {
-  const d = ms => new Date(ms).toLocaleDateString('en-GB', { timeZone: place().tz, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const d = ms => new Date(ms).toLocaleDateString('en-GB', { timeZone: evTz(), weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   if (e.allDay) {
     const a = Math.round(e.s / DAY), b = Math.round(e.en / DAY) - 1;
     return a >= b ? `${fmt(a, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · all day` : `${fmt(a, { weekday: 'long', day: 'numeric', month: 'long' })} – ${fmt(b, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}`;
   }
   const same = d(e.s) === d(e.en - 1);
-  return same ? `${d(e.s)} · ${hhmm(e.s)}–${hhmm(e.en)}` : `${d(e.s)} ${hhmm(e.s)} – ${d(e.en)} ${hhmm(e.en)}`;
+  return (same ? `${d(e.s)} · ${evTime(e.s)}–${evTime(e.en)}` : `${d(e.s)} ${evTime(e.s)} – ${d(e.en)} ${evTime(e.en)}`) + (awayOn(e.d0) ? ` (${zoneOn(e.d0)} time)` : '');
 }
 // Web links open in the browser. On the iPhone and iPad a wheel started from the Home Screen would show
 // them in a browser sheet of its own; a page can't ask for the default browser there, only for Safari
@@ -2083,7 +2122,7 @@ function repeatText(rule) {
     + (u ? `, until ${fmt(dnOf(+u[1], u[2] - 1, +u[3]), { day: 'numeric', month: 'long', year: 'numeric' })}` : x.COUNT ? `, ${x.COUNT} times` : '');
 }
 function alertText(a, e) {
-  if (typeof a === 'string') return `${new Date(a).toLocaleDateString('en-GB', { timeZone: place().tz, day: 'numeric', month: 'long' })} at ${hhmm(Date.parse(a))}`;
+  if (typeof a === 'string') return `${new Date(a).toLocaleDateString('en-GB', { timeZone: evTz(), day: 'numeric', month: 'long' })} at ${evTime(Date.parse(a))}`;
   if (e.allDay && a % 1440) {                 // counted from midnight: say the clock time instead
     const d = Math.ceil(a / 1440), t = d * 1440 - a, at = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
     return at + (d === 0 ? ' on the day' : d === 1 ? ' the day before' : d > 0 ? (d % 7 ? ` ${d} days before` : d === 7 ? ' a week before' : ` ${d / 7} weeks before`) : ` ${-d} days after`);
@@ -2119,6 +2158,7 @@ function eventHtml(e) {
   const people = e.people || [], alerts = e.alerts || [];
   return `<div class="hd">${calButton(e)}<h2>${sw(e)}${esc(e.title || '(no title)')}</h2><button class="x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div><p class="when">${esc(whenText(e))}</p>
     <dl>${row('Calendar', cal && esc(cal.name) + (conn ? ` <small>(${sourceName(conn)})</small>` : ''))}
+    ${row('Same trip', (trips.get(e) || []).filter(x => x !== e).map(x => `<button type="button" class="other" data-other="${evKey(x)}">${sw(x)}${esc(x.title || '(no title)')}</button>`).join(''))}
     ${row('Repeats', e.repeat && esc(repeatText(e.repeat)) + (e.moved ? ' <small>(this one was changed)</small>' : ''))}
     ${row('Where', e.location && `<a href="https://maps.apple.com/?q=${encodeURIComponent(e.location)}" target="_blank" rel="noopener">${esc(e.location)}</a>`)}
     ${row('Link', url && `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>`)}
@@ -2139,6 +2179,7 @@ function paintEvent(e) {
   const on = (q, fn) => { const b = card.querySelector(q); if (b) b.onclick = fn; };
   on('.calapp', () => openInCalendar(curEv));
   on('.edit', () => openEdit(curEv));
+  for (const b of card.querySelectorAll('[data-other]')) b.onclick = () => { const x = evById.get(b.dataset.other); if (x) { paintEvent(x); card.scrollTop = 0; } };
 }
 function showEvent(e) {
   evHtml = ''; paintEvent(e);
@@ -2393,8 +2434,8 @@ function openAdd(old) {                      // old: the event to edit, or none 
   }
   const def = old ? cals.find(c => c.id === old.cal) : defaultCal(cals), uid = crypto.randomUUID();     // one id per form: trying again can't save it twice
   // today: the next full hour; any other day: 9:00
-  const now = localParts(Date.now()), isToday = selDn === dnOf(now.year, now.month - 1, now.day);
-  const iso = ms => new Date(ms).toISOString(), clock = ms => { const p = localParts(ms); return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute); };
+  const now = localParts(Date.now(), evTz()), isToday = selDn === dnOf(now.year, now.month - 1, now.day);
+  const iso = ms => new Date(ms).toISOString(), clock = ms => { const p = localParts(ms, evTz()); return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute); };
   const all0 = !!old && old.allDay, def0 = selDn * DAY + (isToday ? Math.min(now.hour + 1, 23) : 9) * 36e5;
   // an all-day event switched to a set time starts at 9:00
   const t0 = !old ? def0 : all0 ? old.s + 9 * 36e5 : clock(old.s), t1 = !old ? t0 + 36e5 : all0 ? old.en - DAY + 10 * 36e5 : clock(old.en);
@@ -2407,7 +2448,7 @@ function openAdd(old) {                      // old: the event to edit, or none 
     <div id="a-alerts"></div>
     ${old ? `<label class="row"><span>Where</span><input id="a-loc" type="text" maxlength="500" autocomplete="off" value="${esc(old.location || '')}"></label>
     <label class="col"><span>Notes</span><textarea id="a-notes" rows="3" maxlength="5000">${esc(old.description || '')}</textarea></label>` : ''}
-    <p class="note" id="a-note">Times are ${esc(place().name)} time.</p><p class="note err" id="a-err" role="alert"></p>
+    <p class="note" id="a-note">Times are ${esc(zoneOn(old ? old.d0 : selDn))} time.</p><p class="note err" id="a-err" role="alert"></p>
     <div class="acts"><button type="button" class="x">Cancel</button><button type="submit" class="go">${old ? 'Save' : 'Add'}</button></div>${old ? '<button type="button" class="del">Delete event</button>' : ''}</form>`;
   const wall = i => Date.parse(`${$('a-d' + i).value}T${$('a-all').checked ? '00:00' : $('a-t' + i).value}Z`);
   // moving the start moves the end along, keeping the length
@@ -2446,7 +2487,7 @@ function openAdd(old) {                      // old: the event to edit, or none 
     try {
       let r;
       try {
-        r = await api('/events', { method: 'POST', body: JSON.stringify({ connection: cal.conn, calendar: cal.cal, uid, title, allDay: all, start: iso(s).slice(0, n), end: iso(en).slice(0, n), tz: place().tz, alerts: alerts.list() }) });
+        r = await api('/events', { method: 'POST', body: JSON.stringify({ connection: cal.conn, calendar: cal.cal, uid, title, allDay: all, start: iso(all ? s : homeWall(s)).slice(0, n), end: iso(all ? en : homeWall(en)).slice(0, n), tz: place().tz, alerts: alerts.list() }) });
       } catch (_) { throw new Error('Couldn\'t reach the server. Check your connection, or sign in again in settings, then press Add again.'); }
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
@@ -2465,6 +2506,8 @@ function openAdd(old) {                      // old: the event to edit, or none 
   t.onfocus = t.onclick = all;
   if (matchMedia('(pointer: fine)').matches) t.focus();     // on a phone this would bring the keyboard up
 }
+// a form time is on the phone's clock; the server is told the same moment on the chosen place's clock
+const homeWall = ms => { const p = localParts(toUtc(msWall(ms), evTz())); return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute); };
 // Only what was changed is sent, so anything edited meanwhile on another device stays.
 async function saveEdit(old, form, first, all, s, en, title, cal, alerts) {
   const n = all ? 10 : 16, iso = ms => new Date(ms).toISOString().slice(0, n), b = {};
@@ -2473,7 +2516,7 @@ async function saveEdit(old, form, first, all, s, en, title, cal, alerts) {
   if (loc !== (old.location || '')) b.location = loc;
   if (notes !== (old.description || '').trim()) b.notes = notes;
   const moved = all !== old.allDay || s !== first.s || en !== first.en;
-  if (moved) Object.assign(b, { allDay: all, start: iso(s), end: iso(en), tz: place().tz });
+  if (moved) Object.assign(b, { allDay: all, start: iso(all ? s : homeWall(s)), end: iso(all ? en : homeWall(en)), tz: place().tz });
   const newCal = !!cal && cal.id !== old.cal;
   if (newCal) b.to = cal.cal;
   const more = Object.keys(b).length > 0, had = old.alerts || [];
@@ -2567,7 +2610,7 @@ let pBase = null, pEv = null, pSet = '', pPos = 0, pTarget = 0, pAnim = null;
 const barMax = () => isWide() ? 3 : 2;
 function barLanes() {
   const ends = [];
-  return spans.filter(x => shown(x.ev)).sort((x, y) => x.d0 - y.d0 || y.d1 - x.d1).map(x => {
+  return spans.filter(x => ownBar(x.ev)).sort((x, y) => x.d0 - y.d0 || y.d1 - x.d1).map(x => {
     let lane = ends.findIndex(e => e < x.d0); if (lane < 0) lane = ends.length;
     ends[lane] = x.d1;
     return { ...x, lane };
@@ -2577,10 +2620,10 @@ function panelDay(d, row, dn, multiSet, lanes) {
   const on = lanes.filter(x => x.d0 <= d && d <= x.d1), bars = on.filter(x => x.lane < barMax());
   const t = ymd(d), hol = holOf(d), ev = eventsOn(d).filter(e => !multiSet.has(e)).sort((x, y) => (y.allDay - x.allDay) || x.s - y.s);
   const li = (e, k) => `<li data-ev="${evKey(e)}"><span class="k">${k}</span><span class="t">${sw(e)}${esc(e.title || '(no title)')}</span></li>`;
-  const rows = on.filter(x => x.lane >= barMax()).map(x => li(x.ev, '<span class="to"></span>' + fmt(x.d1, { day: 'numeric', month: 'short' }))).join('') + ev.map(e => li(e, e.allDay ? 'All day' : hhmm(e.s))).join('');
+  const rows = on.filter(x => x.lane >= barMax()).map(x => li(x.ev, '<span class="to"></span>' + fmt(x.d1, { day: 'numeric', month: 'short' }))).join('') + ev.map(e => li(e, e.allDay ? 'All day' : evTime(e.s))).join('');
   return `<section class="day${d === dn ? ' cur' : ''}${d === todayDn() ? ' td' : ''}${t.wd >= 5 ? ' we' : ''}${bars.length ? ' hb' : ''}" data-day="${d}" style="grid-row:${row};--bars:${Math.max(0, ...bars.map(x => x.lane + 1))}">
-    <div class="dh"><button class="lk" data-dn="${d}" data-lv="day"><span class="n">${t.d}</span>${WD[t.wd]}</button>${d === todayDn() ? '<span class="tag">Today</span>' : ''}${hol ? `<span class="hol${hol[3] ? ' us' : ''}">${esc(hol[0])}</span>` : ''}</div>
-    ${rows ? `<ul>${rows}</ul>` : `<p class="none">${bars.length ? '&nbsp;' : 'No events'}</p>`}</section>`;
+    <div class="dh"><button class="lk" data-dn="${d}" data-lv="day"><span class="n">${t.d}</span>${WD[t.wd]}</button>${d === todayDn() ? '<span class="tag">Today</span>' : ''}${awayOn(d) ? `<span class="tz">${esc(zoneOn(d))} time</span>` : ''}${hol ? `<span class="hol${hol[3] ? ' us' : ''}">${esc(hol[0])}</span>` : ''}</div>
+    ${rows ? `<ul>${rows}</ul>` : bars.length ? '<p class="none">&nbsp;</p>' : ''}</section>`;
 }
 function panelBar(x, from, to) {
   const name = esc(x.ev.title || '(no title)');
@@ -2646,22 +2689,22 @@ function paintPanel() {
   if (h2.dataset.fit !== fitKey) { h2.innerHTML = hd(53, 'September', 'Summer', 2026); fitLine(h2, isWide() || (panelSplit && panelSplit.big) ? 26 : 21, 14); h2.dataset.fit = fitKey; }
   h2.innerHTML = hd(w.n, MONTHS[ymd(dn).m], se.s.name, ymd(dn).y, dn);
   const len = Math.round(s.len);
-  sub.innerHTML = `☀ ${hhmm(s.rise)}–${hhmm(s.set)} · <span class="len">${Math.floor(len / 60)} h ${String(len % 60).padStart(2, '0')} · </span>${moonIcon(mo)} ${mo.ev ? `${PHASE_AT[mo.ev.q]} ${hhmm(mo.ev.ms)}` : `${mo.illum}%`}${off !== off0 ? ` · ${off > off0 ? 'Clocks go forward' : 'Clocks go back'}` : ''}`;
+  const home = awayOn(dn) ? esc(place().name) + ' ' : '';      // away: say whose sun and tides these are
+  sub.innerHTML = `☀ ${home}${hhmm(s.rise)}–${hhmm(s.set)} · <span class="len">${Math.floor(len / 60)} h ${String(len % 60).padStart(2, '0')} · </span>${moonIcon(mo)} ${mo.ev ? `${PHASE_AT[mo.ev.q]} ${hhmm(mo.ev.ms)}` : `${mo.illum}%`}${off !== off0 ? ` · ${off > off0 ? 'Clocks go forward' : 'Clocks go back'}` : ''}`;
   const tl = tideLine(dn), te = p.querySelector('.tide');
-  te.innerHTML = tl; te.title = place().tide ? 'Official prediction, Instituto Hidrográfico: ' + TIDE_STATION[place().tide] : ''; te.hidden = !tl;
+  te.innerHTML = home + (home ? tl.replace(/^T/, 't') : tl); te.title = place().tide ? 'Official prediction, Instituto Hidrográfico: ' + TIDE_STATION[place().tide] : ''; te.hidden = !tl;
   const fs = p.classList.contains('oblong') ? 14 : 15;
   // inside the wheel the line has only the header's width: on the days it says more (a moon phase's time,
   // the clocks changing) the length of the day gives way
-  if (p.classList.contains('oblong')) {
-    const g = document.createRange(); g.selectNodeContents(sub);
-    const wide = () => g.getBoundingClientRect().width > 2 * HEAD_HW + 4;
-    let f = fs; sub.style.fontSize = f + 'px';
-    if (wide()) sub.querySelector('.len').remove();
-    while (wide() && f > 11) sub.style.fontSize = --f + 'px';
-  } else fitLine(sub, fs, 11);
-  fitLine(te, fs, 11);
+  if (p.classList.contains('oblong')) for (const el of [sub, te]) {
+    const g = document.createRange(); g.selectNodeContents(el);
+    const wide = () => g.getBoundingClientRect().width > 2 * HEAD_HW + 4 + (el === te ? 10 : 0), len = el.querySelector('.len');
+    let f = fs; el.style.fontSize = f + 'px';
+    if (len && wide()) len.remove();
+    while (wide() && f > 10) el.style.fontSize = --f + 'px';
+  } else { fitLine(sub, fs, 11); fitLine(te, fs, 11); }
   // the day list
-  const L = p.querySelector('.dlist'), inner = L.querySelector('.dl-in'), sk = JSON.stringify(set) + todayDn() + barMax();
+  const L = p.querySelector('.dlist'), inner = L.querySelector('.dl-in'), sk = JSON.stringify(set) + evTz() + todayDn() + barMax();
   let fresh = false;
   if (pBase === null || Math.abs(dn - pBase) > PANEL_SPAN - 8 || pEv !== events || pSet !== sk) {
     const keep = pBase !== null && inner.querySelector(`[data-day="${prevPanelDn}"]`);
