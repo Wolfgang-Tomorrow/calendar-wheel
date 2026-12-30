@@ -9,14 +9,14 @@ const DAYS = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
 const MAX_STEPS = 20000;
 
 export function parseCalendar(text) {
-  const lines = text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/);
+  const lines = text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/);     // alerts without a time (Apple's "none", or on arriving somewhere) are left out
   const out = [];
   let cur = null, depth = 0, alarm = null;
   for (const line of lines) {
     if (line === 'BEGIN:VEVENT') { cur = { _multi: {}, _alarms: [] }; depth = 0; alarm = null; continue; }
     if (!cur) continue;
     if (/^BEGIN:/.test(line)) { depth++; alarm = line === 'BEGIN:VALARM' ? {} : null; continue; }
-    if (/^END:/.test(line) && depth) { depth--; if (alarm && alarm.TRIGGER && !/^NONE$/i.test((alarm.ACTION || {}).value || '')) cur._alarms.push(alarm.TRIGGER); alarm = null; continue; }
+    if (/^END:/.test(line) && depth) { depth--; if (alarm && alarm.TRIGGER && !alarm['X-APPLE-PROXIMITY'] && !/^NONE$/i.test((alarm.ACTION || {}).value || '')) cur._alarms.push(alarm.TRIGGER); alarm = null; continue; }
     if (line === 'END:VEVENT') { out.push(cur); cur = null; continue; }
     if (depth && !alarm) continue;       // inside something other than an alert
     const i = line.search(/:(?=(?:[^"]*"[^"]*")*[^"]*$)/);
@@ -68,10 +68,10 @@ function durationMs(v) {
 }
 const unescLines = s => (s || '').replace(/\\([nN,;\\])/g, (_, c) => c === 'n' || c === 'N' ? '\n' : c).trim();
 const unesc = s => unescLines(s).replace(/\s*\n\s*/g, ' ');
-// alert: minutes before the start, or the ISO moment of a fixed alert
-function alertOf(t, durMs) {
+// alert: minutes before the start (negative: after it), or the ISO moment of a fixed alert
+export function alertOf(t, durMs) {
   if (/^\d{8}T/.test(t.value)) { const w = parseWall(t); return new Date(toUtc(w.w, w.tz)).toISOString(); }
-  return -Math.round((durationMs(t.value) + (t.params.RELATED === 'END' ? durMs : 0)) / 6e4);
+  return -Math.round((durationMs(t.value) + (t.params.RELATED === 'END' ? durMs : 0)) / 6e4) || 0;
 }
 const personOf = p => ({ name: p.params.CN || p.params.EMAIL || p.value.replace(/^mailto:/i, ''), status: (p.params.PARTSTAT || '').toUpperCase() });
 

@@ -532,14 +532,14 @@ const DAYS = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
 const MAX_STEPS = 20000;
 
 function parseCalendar(text) {
-  const lines = text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/);
+  const lines = text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/);     // alerts without a time (Apple's "none", or on arriving somewhere) are left out
   const out = [];
   let cur = null, depth = 0, alarm = null;
   for (const line of lines) {
     if (line === 'BEGIN:VEVENT') { cur = { _multi: {}, _alarms: [] }; depth = 0; alarm = null; continue; }
     if (!cur) continue;
     if (/^BEGIN:/.test(line)) { depth++; alarm = line === 'BEGIN:VALARM' ? {} : null; continue; }
-    if (/^END:/.test(line) && depth) { depth--; if (alarm && alarm.TRIGGER && !/^NONE$/i.test((alarm.ACTION || {}).value || '')) cur._alarms.push(alarm.TRIGGER); alarm = null; continue; }
+    if (/^END:/.test(line) && depth) { depth--; if (alarm && alarm.TRIGGER && !alarm['X-APPLE-PROXIMITY'] && !/^NONE$/i.test((alarm.ACTION || {}).value || '')) cur._alarms.push(alarm.TRIGGER); alarm = null; continue; }
     if (line === 'END:VEVENT') { out.push(cur); cur = null; continue; }
     if (depth && !alarm) continue;       // inside something other than an alert
     const i = line.search(/:(?=(?:[^"]*"[^"]*")*[^"]*$)/);
@@ -591,10 +591,10 @@ function durationMs(v) {
 }
 const unescLines = s => (s || '').replace(/\\([nN,;\\])/g, (_, c) => c === 'n' || c === 'N' ? '\n' : c).trim();
 const unesc = s => unescLines(s).replace(/\s*\n\s*/g, ' ');
-// alert: minutes before the start, or the ISO moment of a fixed alert
+// alert: minutes before the start (negative: after it), or the ISO moment of a fixed alert
 function alertOf(t, durMs) {
   if (/^\d{8}T/.test(t.value)) { const w = parseWall(t); return new Date(toUtc(w.w, w.tz)).toISOString(); }
-  return -Math.round((durationMs(t.value) + (t.params.RELATED === 'END' ? durMs : 0)) / 6e4);
+  return -Math.round((durationMs(t.value) + (t.params.RELATED === 'END' ? durMs : 0)) / 6e4) || 0;
 }
 const personOf = p => ({ name: p.params.CN || p.params.EMAIL || p.value.replace(/^mailto:/i, ''), status: (p.params.PARTSTAT || '').toUpperCase() });
 
@@ -2086,7 +2086,7 @@ function alertText(a, e) {
   if (typeof a === 'string') return `${new Date(a).toLocaleDateString('en-GB', { timeZone: place().tz, day: 'numeric', month: 'long' })} at ${hhmm(Date.parse(a))}`;
   if (e.allDay && a % 1440) {                 // counted from midnight: say the clock time instead
     const d = Math.ceil(a / 1440), t = d * 1440 - a, at = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
-    return at + (d === 0 ? ' on the day' : d === 1 ? ' the day before' : d > 0 ? ` ${d} days before` : ` ${-d} days after`);
+    return at + (d === 0 ? ' on the day' : d === 1 ? ' the day before' : d > 0 ? (d % 7 ? ` ${d} days before` : d === 7 ? ' a week before' : ` ${d / 7} weeks before`) : ` ${-d} days after`);
   }
   if (!a) return 'At the start';
   const m = Math.abs(a), [n, u] = m % 10080 === 0 ? [m / 10080, 'week'] : m % 1440 === 0 ? [m / 1440, 'day'] : m % 60 === 0 ? [m / 60, 'hour'] : [m, 'minute'];
@@ -2350,6 +2350,37 @@ function defaultCal(cals) {
 }
 const isoDay = dn => new Date(dn * DAY).toISOString().slice(0, 10);
 const NEW_TITLE = 'New Event';
+// The alert choices, in minutes before the start. An all-day event starts at midnight, so its alerts are at 9:00.
+const ALERT_AT = { timed: [0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10080], allDay: [-540, 900, 2340, 9540] };
+const ALERT_ROW = ['Alert', 'Second alert', 'Third alert', 'Fourth alert', 'Fifth alert'];
+// Fills `box` with one row per alert and an empty one while there are fewer than two. Alerts set elsewhere
+// that aren't among the choices are offered as they are. Returns { list(), allDay(on) }.
+function alertRows(box, had, allDay) {
+  let now = [...new Set(had)], other = null;     // other: the list before All day was switched, and what it became
+  const paint = () => {
+    const ev = { allDay }, std = ALERT_AT[allDay ? 'allDay' : 'timed'], all = [...new Set([...std, ...had, ...now])];
+    const odd = all.filter(a => !std.includes(a) && (now.includes(a) || allDay === other0));
+    const opts = [...std, ...odd].sort((a, b) => (typeof a === 'string') - (typeof b === 'string') || a - b);
+    box.innerHTML = [...now, ...(now.length < 2 ? [null] : [])].map((v, i) => `<label class="row"><span>${ALERT_ROW[i] || 'Alert ' + (i + 1)}</span><select data-i="${i}"><option value="">None</option>${opts.filter(a => a === v || !now.includes(a)).map(a => `<option value="${esc(String(a))}"${a === v ? ' selected' : ''}>${esc(alertText(a, ev))}</option>`).join('')}</select></label>`).join('');
+    for (const s of box.querySelectorAll('select')) s.onchange = () => {
+      const i = +s.dataset.i, v = opts.find(a => String(a) === s.value);
+      if (v === undefined) now.splice(i, 1); else now[i] = v;
+      paint(); (box.querySelector(`[data-i="${i}"]`) || box.querySelector('select')).focus();
+    };
+  };
+  const other0 = allDay;                         // the kind of event `had` belongs to
+  // "1 day before" becomes 9:00 the day before, anything closer 9:00 on the day; and back
+  const turn = a => typeof a === 'string' ? a : allDay ? Math.max(0, Math.floor(a / 1440)) * 1440 - 540 : a <= 0 ? 0 : Math.ceil(a / 1440) * 1440;
+  paint();
+  return { list: () => now.slice(), allDay(on) {
+    if (on === allDay) return;
+    const was = now;
+    allDay = on;
+    now = other && other.became.join() === was.join() ? other.list : [...new Set(was.map(turn))];
+    other = { list: was, became: now.slice() };
+    paint();
+  } };
+}
 const openEdit = e => openAdd(e);
 function openAdd(old) {                      // old: the event to edit, or none for a new one
   // an event can move to another calendar of the same iCloud account
@@ -2373,6 +2404,7 @@ function openAdd(old) {                      // old: the event to edit, or none 
     <div class="row"><span>Starts</span><span class="dt"><input id="a-d0" type="date" aria-label="Start date" value="${iso(t0).slice(0, 10)}"><input id="a-t0" type="time" aria-label="Start time" value="${iso(t0).slice(11, 16)}"></span></div>
     <div class="row"><span>Ends</span><span class="dt"><input id="a-d1" type="date" aria-label="End date" value="${iso(t1).slice(0, 10)}"><input id="a-t1" type="time" aria-label="End time" value="${iso(t1).slice(11, 16)}"></span></div>
     ${cals.length > 1 ? `<label class="row"><span>Calendar</span><select id="a-cal">${cals.map(c => `<option value="${esc(c.id)}"${c === def ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>` : ''}
+    <div id="a-alerts"></div>
     ${old ? `<label class="row"><span>Where</span><input id="a-loc" type="text" maxlength="500" autocomplete="off" value="${esc(old.location || '')}"></label>
     <label class="col"><span>Notes</span><textarea id="a-notes" rows="3" maxlength="5000">${esc(old.description || '')}</textarea></label>` : ''}
     <p class="note" id="a-note">Times are ${esc(place().name)} time.</p><p class="note err" id="a-err" role="alert"></p>
@@ -2384,8 +2416,10 @@ function openAdd(old) {                      // old: the event to edit, or none 
   const ended = () => { const l = wall(1) - wall(0); if (l >= 0) len = l; };
   $('a-d0').onchange = $('a-t0').onchange = moved;
   $('a-d1').onchange = $('a-t1').onchange = ended;
+  const alerts = alertRows($('a-alerts'), old ? old.alerts || [] : [], all0);
   $('a-all').onchange = () => {
     const all = $('a-all').checked;
+    alerts.allDay(all);
     $('a-t0').hidden = $('a-t1').hidden = $('a-note').hidden = all;
     if (!all && wall(1) <= wall(0)) { len = 36e5; moved(); } else ended();
   };
@@ -2405,14 +2439,14 @@ function openAdd(old) {                      // old: the event to edit, or none 
     if (!title) { err('Give the event a title.'); $('a-title').focus(); return; }
     if (isNaN(s) || isNaN(en)) return err('Check the date and time.');
     if (all ? en < s : en <= s) return err('The end must be after the start.');
-    if (old) return saveEdit(old, form, first, all, s, en, title, cal).catch(x => err(x.message));
+    if (old) return saveEdit(old, form, first, all, s, en, title, cal, alerts.list()).catch(x => err(x.message));
     const go = form.querySelector('.go'), n = all ? 10 : 16;
     const saving = on => { go.disabled = on; go.textContent = on ? 'Saving…' : 'Add'; };
     saving(true); err('');
     try {
       let r;
       try {
-        r = await api('/events', { method: 'POST', body: JSON.stringify({ connection: cal.conn, calendar: cal.cal, uid, title, allDay: all, start: iso(s).slice(0, n), end: iso(en).slice(0, n), tz: place().tz }) });
+        r = await api('/events', { method: 'POST', body: JSON.stringify({ connection: cal.conn, calendar: cal.cal, uid, title, allDay: all, start: iso(s).slice(0, n), end: iso(en).slice(0, n), tz: place().tz, alerts: alerts.list() }) });
       } catch (_) { throw new Error('Couldn\'t reach the server. Check your connection, or sign in again in settings, then press Add again.'); }
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
@@ -2432,7 +2466,7 @@ function openAdd(old) {                      // old: the event to edit, or none 
   if (matchMedia('(pointer: fine)').matches) t.focus();     // on a phone this would bring the keyboard up
 }
 // Only what was changed is sent, so anything edited meanwhile on another device stays.
-async function saveEdit(old, form, first, all, s, en, title, cal) {
+async function saveEdit(old, form, first, all, s, en, title, cal, alerts) {
   const n = all ? 10 : 16, iso = ms => new Date(ms).toISOString().slice(0, n), b = {};
   const loc = $('a-loc').value.trim(), notes = $('a-notes').value.trim();
   if (title !== old.title) b.title = title;
@@ -2442,8 +2476,12 @@ async function saveEdit(old, form, first, all, s, en, title, cal) {
   if (moved) Object.assign(b, { allDay: all, start: iso(s), end: iso(en), tz: place().tz });
   const newCal = !!cal && cal.id !== old.cal;
   if (newCal) b.to = cal.cal;
+  const more = Object.keys(b).length > 0, had = old.alerts || [];
+  const add = alerts.filter(a => !had.includes(a)), remove = had.filter(a => !alerts.includes(a));
+  if (add.length || remove.length) b.alerts = { add, remove };
   if (!Object.keys(b).length) return closeAdd();
-  const copies = copiesOf(old).map(n => `"${n}"`).join(' and '), copyNote = copies && `The copy in ${copies} won't change, and may show on the wheel too.`;
+  const others = more ? othersNote(old) : '';      // alerts are your own: nobody else is told
+  const copies = more && copiesOf(old).map(n => `"${n}"`).join(' and '), copyNote = copies && `The copy in ${copies} won't change, and may show on the wheel too.`;
   const save = scope => async () => {
     const j = await changeEvent('PUT', old, { scope, ...b });
     closeAdd();
@@ -2455,16 +2493,16 @@ async function saveEdit(old, form, first, all, s, en, title, cal) {
   };
   if (newCal && old.rid) {                      // a series sits in one calendar as a whole
     if (moved && (all !== old.allDay || Math.floor(s / DAY) !== Math.floor(first.s / DAY)) || old.moved && Object.keys(b).length > 1) throw new Error('Changing the calendar applies to every event in the series, the other change to this one only. Save them one at a time.');
-    return askFirst('Move the whole series?', [`Every event in this series moves to "${cal.name}"${Object.keys(b).length > 1 ? ', with your other changes' : ''}.`, copyNote, othersNote(old)], [{ text: 'Move all of them', go: save('all') }]);
+    return askFirst('Move the whole series?', [`Every event in this series moves to "${cal.name}"${Object.keys(b).length > 1 ? ', with your other changes' : ''}.`, copyNote, others], [{ text: 'Move all of them', go: save('all') }]);
   }
   if (old.repeat && old.rid) {
     // a whole series keeps its days here; an occurrence that was changed before no longer follows the series
     const newDay = moved && (all !== old.allDay || Math.floor(s / DAY) !== Math.floor(first.s / DAY));
     const oneOnly = old.moved ? 'This one was already changed separately from the others, so the change applies to it alone.' : newDay ? 'Moving it to another day, or to or from all day, applies to this one only.' : '';
-    return askFirst('Save repeating event', [oneOnly || 'Change only this one, or every one in the series?', copyNote, othersNote(old)],
+    return askFirst('Save repeating event', [oneOnly || 'Change only this one, or every one in the series?', copyNote, others],
       [{ text: 'Only this one', go: save('one') }, ...(oneOnly ? [] : [{ text: 'All of them', go: save('all') }])]);
   }
-  if (othersNote(old) || copyNote) return askFirst('Save changes?', [copyNote, othersNote(old)], [{ text: 'Save', go: save(old.rid ? 'one' : 'all') }]);
+  if (others || copyNote) return askFirst('Save changes?', [copyNote, others], [{ text: 'Save', go: save(old.rid ? 'one' : 'all') }]);
   const go = form.querySelector('.go'), del = form.querySelector('.del');
   go.disabled = del.disabled = true; go.textContent = 'Saving…';
   try { await save(old.rid ? 'one' : 'all')(); }

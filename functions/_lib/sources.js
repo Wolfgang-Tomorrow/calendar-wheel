@@ -215,18 +215,19 @@ export async function testConnection(conn) {
 }
 
 // ---------------------------------------------------------------- reading a stretch of time (for /mcp)
-// Asks only for the days wanted, and keeps nothing. Returns [{ id, name, color, ics: [text] }].
+// Asks only for the days wanted, and keeps nothing. Returns [{ id, name, color, items: [{ key, text }] }];
+// key is the item's address in iCloud, as in a sync.
 export async function readRange(conn, fromMs, toMs) {
   if (conn.type !== 'caldav') {
     const { text } = await fetchIcs(conn);
     const pick = re => (text.match(re) || [])[1];
-    return [{ id: 'ics', name: (conn.label || pick(/^X-WR-CALNAME:(.*)$/m) || 'Calendar').trim(), color: pick(/^X-APPLE-CALENDAR-COLOR:(#[0-9a-fA-F]{6})/m) || null, ics: [trimFeed(text, fromMs, toMs)] }];
+    return [{ id: 'ics', name: (conn.label || pick(/^X-WR-CALNAME:(.*)$/m) || 'Calendar').trim(), color: pick(/^X-APPLE-CALENDAR-COLOR:(#[0-9a-fA-F]{6})/m) || null, items: [{ key: null, text: trimFeed(text, fromMs, toMs) }] }];
   }
   const cals = await caldavCalendars(conn);
   const range = `<c:time-range start="${ymdCompact(fromMs)}" end="${ymdCompact(toMs)}"/>`;
   return Promise.all(cals.map(async ({ id, name, color, url, readOnly }) => {
     const r = await dav(conn, 'REPORT', url, 1, `<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT">${range}</c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`);
-    return { id, name, color, readOnly, ics: tags(r.text, 'calendar-data').map(unxml) };
+    return { id, name, color, readOnly, items: tags(r.text, 'response').map(x => ({ key: unxml(first(x, 'href')), text: unxml(first(x, 'calendar-data')) })).filter(x => x.text) };
   }));
 }
 // A feed can hold years of events: drop the single ones that start far outside the range before parsing.

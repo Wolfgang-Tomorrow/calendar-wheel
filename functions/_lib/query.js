@@ -35,9 +35,9 @@ export async function readEvents(connections, prefs, from, to) {
       calendars.push({ id, conn: c.id, cal: cal.id, name: cal.name, color: cal.color, account: c.label, type: c.type, source: c.source || null, canAdd: c.type === 'caldav' && !cal.readOnly });
       if ((prefs.hiddenCals || []).includes(id)) continue;
       // item by item: a moved instance and its series always sit in the same item
-      for (const text of cal.ics) for (const e of expand(parseCalendar(text), a - DAY, b + DAY)) {
+      for (const { key, text } of cal.items) for (const e of expand(parseCalendar(text), a - DAY, b + DAY)) {
         const inside = e.allDay ? e.start <= to && e.end > from : Date.parse(e.start) < b && (Date.parse(e.end) > a || (e.start === e.end && Date.parse(e.start) >= a));
-        if (inside) events.push({ ...e, cal: id });
+        if (inside) events.push({ ...e, key, cal: id });
       }
     }
   });

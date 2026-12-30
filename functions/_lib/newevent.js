@@ -34,9 +34,14 @@ export function wall(v, allDay) {
 export const oneLine = (v, max) => String(v || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max);
 
 export const cleanNotes = v => String(v || '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]+/g, ' ').trim().slice(0, 5000);
+// Alerts are whole minutes before the start, up to four weeks. An all-day event starts at midnight, so an
+// alert during its first day is a negative number: 9:00 on the day is -540.
+export const alertOk = (m, allDay) => Number.isInteger(m) && m >= (allDay ? -1439 : 0) && m <= 40320;
+export const MAX_ALERTS = 5;
+export const alarmLines = (m, title) => ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + escText(title), `TRIGGER:${m > 0 ? '-' : ''}PT${Math.abs(m)}M`, 'END:VALARM'];
 // b: { title, start, end, allDay, tz, uid, location, notes, alerts }
 //   start, end: 'YYYY-MM-DDTHH:MM' on the clock in `tz`, or 'YYYY-MM-DD' when allDay (end = last day, included)
-//   optional: uid (a UUID; made here if missing), location, notes, alerts (minutes before the start, at most 5)
+//   optional: uid (a UUID; made here if missing), location, notes, alerts (see alertOk, at most 5)
 export function buildEvent(b, now = Date.now()) {
   const uid = String(b.uid || crypto.randomUUID()).toUpperCase();
   if (!/^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/.test(uid)) throw new Error('The event has no valid id');
@@ -49,13 +54,13 @@ export function buildEvent(b, now = Date.now()) {
   const location = oneLine(b.location, 500);
   const notes = cleanNotes(b.notes);
   const alerts = b.alerts == null ? [] : b.alerts;
-  if (!Array.isArray(alerts) || alerts.length > 5 || !alerts.every(m => Number.isInteger(m) && m >= 0 && m <= 40320)) throw new Error('Alerts must be whole minutes before the start, at most 5 of them');
+  if (!Array.isArray(alerts) || alerts.length > MAX_ALERTS || !alerts.every(m => alertOk(m, allDay))) throw new Error('Alerts must be whole minutes before the start, at most 5 of them');
   const compact = ms => new Date(ms).toISOString().replace(/[-:]/g, '').slice(0, 15);
   const at = (name, ms) => allDay ? `${name};VALUE=DATE:${compact(ms).slice(0, 8)}` : `${name};TZID=${b.tz}:${compact(ms)}`;
   const text = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Calendar Wheel//EN', 'CALSCALE:GREGORIAN', ...(allDay ? [] : vtimezone(b.tz)),
     'BEGIN:VEVENT', 'UID:' + uid, 'DTSTAMP:' + compact(now) + 'Z', 'CREATED:' + compact(now) + 'Z', 'SEQUENCE:0',
     at('DTSTART', s), at('DTEND', allDay ? e + 864e5 : e), 'SUMMARY:' + escText(title),
     ...(location ? ['LOCATION:' + escText(location)] : []), ...(notes ? ['DESCRIPTION:' + escText(notes)] : []),
-    ...alerts.flatMap(m => ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + escText(title), `TRIGGER:-PT${m}M`, 'END:VALARM']), 'END:VEVENT', 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
+    ...alerts.flatMap(m => alarmLines(m, title)), 'END:VEVENT', 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
   return { uid, text };
 }
