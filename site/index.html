@@ -84,10 +84,10 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #stage .hl{font-size:36px;fill:var(--accent);font-weight:500}
 #selday{fill:none;stroke:var(--accent);stroke-width:2}
 /* lens: glass over the selected day (magnifies the wheel beneath, bright rim, soft shadow) */
-#lens{position:absolute;left:0;top:0;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;display:none;place-items:center;align-content:center;pointer-events:none;z-index:3;overflow:hidden;isolation:isolate;
+#lens{position:absolute;left:0;top:0;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;display:grid;visibility:hidden;opacity:0;transition:opacity .25s,visibility .25s;place-items:center;align-content:center;pointer-events:none;z-index:3;overflow:hidden;isolation:isolate;
   -webkit-backdrop-filter:blur(3px) saturate(1.8);backdrop-filter:blur(3px) saturate(1.8);
   box-shadow:0 8px 22px rgba(0,0,0,.20),0 1px 3px rgba(0,0,0,.12),inset 0 0 0 .6px rgba(255,255,255,.75),inset 0 1.5px 1px rgba(255,255,255,.95),inset 0 -2px 3px rgba(0,0,0,.08),inset 0 0 10px rgba(255,255,255,.45)}
-#lens.on{display:grid}
+#lens.on{visibility:visible;opacity:1;transition-duration:.12s}
 #lens .mag{position:absolute;inset:0;z-index:-2;filter:blur(.7px) saturate(1.3);opacity:.85}
 #lens::before{content:'';position:absolute;inset:0;z-index:-1;border-radius:50%;background:radial-gradient(120% 80% at 30% 12%,rgba(255,255,255,.75),rgba(255,255,255,.12) 45%,rgba(255,255,255,0) 60%),radial-gradient(80% 60% at 70% 100%,rgba(255,255,255,.35),rgba(255,255,255,0) 70%),rgba(255,255,255,.28)}
 :root[data-mode=dark] #lens::before{background:radial-gradient(120% 80% at 30% 12%,rgba(255,255,255,.35),rgba(255,255,255,.05) 45%,rgba(255,255,255,0) 60%),rgba(20,22,26,.35)}
@@ -259,16 +259,16 @@ body.wide #scrim{background:rgba(0,0,0,.08);-webkit-backdrop-filter:blur(2px);ba
 #evsheet .acts .go{color:#169c3b;box-shadow:var(--glass-shadow),inset 0 0 0 1.5px #1fbf4a,inset 0 1.2px 1px var(--glass-hi)}
 #panel .dh .lk .n{display:inline-block;min-width:1.35em;font-variant-numeric:tabular-nums}
 #panel .dh .lk .n{min-width:1.25em;margin-right:.3em;text-align:right}
-/* help: ⓘ top right of the wheel area opens a glass card with a close × (wide screens only) */
+/* help: ⓘ top left of the wheel area opens a glass card with a close × (wide screens only) */
 #info{display:none}
-body.wide #info{display:grid;top:18px;right:calc(min(420px,32vw) + 36px)}
-body.wide #hint{top:82px;bottom:auto;right:calc(min(420px,32vw) + 36px);z-index:4;max-width:320px;padding:14px 46px 14px 16px;text-align:left;font-size:13.5px;color:var(--ink);pointer-events:auto;transition:opacity .2s,transform .2s}
+body.wide #info{display:grid;top:18px;left:24px}
+body.wide #hint{top:82px;bottom:auto;right:auto;left:24px;z-index:4;max-width:320px;padding:14px 46px 14px 16px;text-align:left;font-size:13.5px;color:var(--ink);pointer-events:auto;transition:opacity .2s,transform .2s}
 body.wide #hint.hidden{opacity:0;transform:translateY(-6px);pointer-events:none}
 #hint .x{position:absolute;top:8px;right:8px;width:30px;height:30px;border:0;border-radius:50%;padding:0;display:grid;place-items:center;background:rgba(127,127,127,.14);color:var(--ink);cursor:pointer}
 #hint .x svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 @media (hover:hover){#hint .x:hover{background:rgba(127,127,127,.26)}}
 #hint .x:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-/* new event: + beside the gear opens a glass form, near the top so the
+/* new event: + opens a glass form, near the top so the
    phone keyboard doesn't cover it */
 .round[hidden]{display:none}
 #addsheet{position:absolute;inset:0;z-index:8;display:grid;justify-items:center;align-items:start;padding:calc(env(safe-area-inset-top) + 16px) 16px 16px;background:rgba(0,0,0,.12);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);transition:opacity .2s;--ok-soft:#b9e2b0;--ok:#1fbf4a}
@@ -292,8 +292,28 @@ body.wide #addsheet{align-items:center}
 #addsheet .acts button{flex:1;min-height:46px;border:0;border-radius:999px;background:var(--glass);color:var(--ink);font:inherit;box-shadow:var(--glass-shadow),inset 0 0 0 .6px var(--glass-hi),inset 0 1.2px 1px var(--glass-hi);cursor:pointer}
 #addsheet .acts .go{color:#169c3b;box-shadow:var(--glass-shadow),inset 0 0 0 1.5px #1fbf4a,inset 0 1.2px 1px var(--glass-hi)}
 #addsheet .acts .go[disabled]{opacity:.5}
-#add{right:76px;bottom:max(6px,calc(env(safe-area-inset-bottom) - 16px))}
-body.wide #add{right:calc(min(420px,32vw) + 100px);bottom:10px}
+/* + at the wheel's top right; placeAdd() in app.js sets its height */
+#add{right:14px;top:6px;z-index:6}
+body.wide #add{right:calc(min(420px,32vw) + 36px)}
+#panel.beside .sub{margin-right:52px}
+/* date and time dials */
+#addsheet .dt input{display:none}
+#addsheet .dt input[hidden]+.dfield{display:none}
+.dfield{font:inherit;font-size:16px;color:var(--ink);background:transparent;border:1.5px solid var(--ok-soft);border-radius:10px;padding:6px 10px;min-height:44px;white-space:nowrap;font-variant-numeric:tabular-nums;cursor:pointer}
+.dfield[aria-expanded=true],.dfield:focus-visible{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok);outline:none}
+.dials{padding:8px 0 10px;border-bottom:1px solid var(--line)}
+.dials .pair{position:relative;display:grid;grid-template-columns:1.5fr 1fr;gap:8px}
+.dials .pair.time{grid-template-columns:1fr 1fr}
+.dials .pair::before{content:'';position:absolute;left:0;right:0;top:72px;height:36px;border-radius:10px;background:var(--wk);pointer-events:none}
+.dial{position:relative;height:180px;overflow-x:hidden;overflow-y:scroll;overscroll-behavior:contain;scroll-snap-type:y mandatory;touch-action:pan-y;scrollbar-width:none;padding:72px 0;border-radius:10px;outline:none;-webkit-mask-image:linear-gradient(transparent,#000 40%,#000 60%,transparent);mask-image:linear-gradient(transparent,#000 40%,#000 60%,transparent)}
+.dial::-webkit-scrollbar{display:none}
+.dial span{display:block;height:36px;line-height:36px;text-align:center;font-size:18px;color:var(--soft);white-space:nowrap;scroll-snap-align:center;font-variant-numeric:tabular-nums;cursor:pointer}
+.dial span.on{color:var(--ink);font-weight:600}
+.dial:focus-visible span.on{color:#169c3b}:root[data-mode=dark] .dial:focus-visible span.on{color:var(--ok)}
+.dials .dacts{display:flex;justify-content:space-between;margin-top:4px}
+.dials .dacts button{min-height:44px;padding:0 16px;border:0;background:none;color:#169c3b;font:inherit;font-weight:500;cursor:pointer}
+:root[data-mode=dark] .dials .dacts button{color:var(--ok)}
+.dials .dacts button:focus-visible{outline:2px solid var(--ok);outline-offset:-4px;border-radius:12px}
 /* split (Season zoom on the phone): header above the wheel, only the day list inside it */
 #panel.split h2{grid-template-columns:repeat(3,auto);justify-content:center;column-gap:.45em;line-height:1.15}
 #panel.split h2 .w{grid-column:1/-1;text-align:center}#panel.split h2 .y{text-align:left}
@@ -1211,10 +1231,11 @@ function render() {
   const pxDay = st.k * 2 * Math.PI * 877 / 365.25;
   const key = (pxDay > 10 ? 'zd ' : '') + (pxDay > 22 ? 'zw ' : '') + (st.k * 100 > 28 ? 'zk ' : '') + (st.k > .42 ? 'zm' : '');
   if (key !== lodKey) { S.setAttribute('class', key); lodKey = key; }
-  // From one zoom level before the day numbers disappear outward, a glass lens over the selected day shows its number.
+  // While the wheel or the day list is being scrolled, from one zoom level before the day numbers
+  // disappear outward, a glass lens over the selected day shows its number.
   const pxAt = lv => kOf(lv) * 2 * Math.PI * 877 / 365.25, hid = LEVELS.findIndex(lv => pxAt(lv) <= 10);
   const lens = $('lens'), lensOn = pxDay <= 10 || (hid > 0 && LEVELS.indexOf(level) >= hid - 1 && pxDay <= 22);
-  lens.classList.toggle('on', lensOn);
+  lens.classList.toggle('on', lensOn && scrolling);
   if (lensOn) {
     const t = rad(angT(turnOf(selDn) + .5 / 365.25) + st.th), rr = 876 * st.k;
     const lx = cx - rr * Math.sin(t), ly = cy + rr * Math.cos(t);
@@ -1229,6 +1250,7 @@ function render() {
   // it is off screen they slide to stay in the part you can see, and once the slice leaves the screen
   // the name rides out with it at its edge (never blinking back to the middle).
   shapePanel(cx, cy);                                   // first: the labels below avoid the panel's current shape
+  placeAdd(cy);
   const SR = SEASON_LR * st.k, cur = -st.th, m = 14;
   const covered = panelArc && SR < panelArc.r;          // the phone panel hides the season ring
   const onScreen = a => { const t = rad(a + st.th), x = cx - SR * Math.sin(t), y = cy + SR * Math.cos(t); return !covered && x > m && x < view.W - m && y > m && y < view.H - m; };
@@ -1368,6 +1390,29 @@ function paintHub(cy) {
 }
 
 // ---------------------------------------------------------------- motion
+// The lens shows while a finger, the trackpad, the arrow keys or a flick turns the wheel, and fades shortly after.
+let scrolling = false, scrollTimer = null;
+function scrolled() {
+  scrolling = true; clearTimeout(scrollTimer);
+  scrollTimer = setTimeout(() => { if (g && g.mode === 'time') return scrolled(); scrolling = false; draw(); }, 600);
+}
+function scrollEnd() { clearTimeout(scrollTimer); scrolling = false; }
+// + sits at the wheel's top right as today and the gear sit at its bottom corners: at the same height
+// above the wheel's middle as they are below it (wide screens: the top corner). Where that is off the screen it stops at the top edge;
+// on the phone, when the panel's header is up there, just under the year.
+function placeAdd(cy) {
+  const b = $('add'); if (b.hidden) return;
+  if (view.wide) { b.style.top = '18px'; return; }
+  const low = $('today').offsetTop;
+  let min = $('safetop').getBoundingClientRect().height + 6, beside = false;
+  if (!panelSplit && !$('panel').classList.contains('oblong')) {
+    const h = $('panel').querySelector('h2'), hb = h ? h.offsetTop + h.offsetHeight + 4 : 0;
+    if (hb > min) min = hb;
+    beside = 2 * cy - low - b.offsetHeight < hb + 50;
+  }
+  b.style.top = Math.max(min, 2 * cy - low - b.offsetHeight).toFixed(1) + 'px';
+  if ($('panel').classList.contains('beside') !== beside) { $('panel').classList.toggle('beside', beside); hubKey = ''; }   // the sun and tide lines leave room for it
+}
 function animateTo(k, th, ms = 380) {
   stop();
   const k0 = st.k, th0 = st.th, t0 = performance.now();
@@ -1388,7 +1433,7 @@ function goTo(lv, dn, ms) {
   if (Math.abs(th - st.th) > 400) { st.th = th + Math.sign(st.th - th) * 90; built = null; }
   animateTo(kOf(lv), th, ms);
 }
-const step = n => goTo(level, selDn + n, 220);
+const step = n => { scrolled(); goTo(level, selDn + n, 220); };
 function zoomStep(n) { const i = Math.max(0, Math.min(LEVELS.length - 1, LEVELS.indexOf(level) + n)); if (LEVELS[i] !== level) goTo(LEVELS[i], selDn, 1); }
 
 // ---------------------------------------------------------------- gestures
@@ -1406,6 +1451,7 @@ function onDown(e) {
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
     if (pts.size === 2) {                    // second finger: stop spinning, start pinching
+      scrollEnd();
       if (g && g.mode === 'time') { selDn = curDn(); goTo(level, selDn, 160); }
       g = { mode: 'pinch', d0: pinchDist(), n: 0, lv0: LEVELS.indexOf(level) };
       return;
@@ -1451,6 +1497,7 @@ function onMove(e) {
     g.list = g.src.id === 'panel'; g.ly = g.y0;      // on the panel the drag scrolls the day list, like any list
   }
   if (g.mode === 'time') {
+    scrolled();
     if (g.list) { const d = y - g.ly; g.ly = y; turnDays(-d / rowPx()); }   // finger up = later days
     else {
       const a = fingerAng(x, y, g.piv), d = ndiff(a - g.last); g.last = a;
@@ -1490,6 +1537,7 @@ function fling(hist) {
   let t0 = performance.now();
   const stepF = now => {
     const ms = Math.min(40, now - t0); t0 = now;
+    scrolled();
     st.th += v * ms; v *= Math.exp(-ms / 350);
     const dn = curDn();
     if (dn !== selDn) { selDn = dn; hubKey = ''; }
@@ -1523,7 +1571,7 @@ S.addEventListener('wheel', e => {
   e.preventDefault();
   const sideways = !e.ctrlKey && (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey);
   if (sideways) {
-    stop();
+    stop(); scrolled();
     const days = (e.deltaX || e.deltaY) / 30 * Math.sqrt(DAYS_PER_CIRCLE[level] / DAYS_PER_CIRCLE.day);   // 30 px a day at Day zoom, faster when zoomed out
     st.th -= days * set.dir * 360 / 365.25;
     const dn = curDn();
@@ -1540,7 +1588,7 @@ S.addEventListener('wheel', e => {
 // list; sideways scroll and pinch still go to the wheel
 $('panel').addEventListener('wheel', e => {
   if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) { e.preventDefault(); return S.dispatchEvent(new WheelEvent('wheel', e)); }
-  e.preventDefault(); stop();
+  e.preventDefault(); stop(); scrolled();
   turnDays(e.deltaY * (e.deltaMode === 1 ? 16 : 1) / rowPx());
   const dn = curDn();
   if (dn !== selDn) { selDn = dn; hubKey = ''; }
@@ -1557,6 +1605,129 @@ addEventListener('keydown', e => {
   if (e.key === 'ArrowDown') zoomStep(-1);
   if (e.key === 't') goTo(level, todayDn(), 600);
 });
+
+// ---------------------------------------------------------------- date and time dials
+// A date or time input in a form becomes a button that opens two scrolling dials under its row: month and
+// day, or hour and minute. The input stays, unseen, as the value: read and set it as usual. A turn of a
+// dial fires its input and change events; after setting a value from code, call the returned function.
+const DIAL_H = 36;
+function dial(name, onPick) {
+  const el = document.createElement('div');
+  el.className = 'dial'; el.tabIndex = 0;
+  el.setAttribute('role', 'spinbutton'); el.setAttribute('aria-label', name);
+  let items = [], n = 0, loop = false, at = -1, aim = null, rest = null;
+  const mark = i => {
+    if (i === at) return false;
+    if (el.children[at]) el.children[at].classList.remove('on');
+    at = i; el.children[i].classList.add('on');
+    el.setAttribute('aria-valuenow', items[i % n].v); el.setAttribute('aria-valuetext', items[i % n].t);
+    return true;
+  };
+  const clamp = i => Math.max(0, Math.min(el.children.length - 1, i));
+  const go = (i, smooth) => {
+    i = clamp(i); mark(i);
+    aim = Math.abs(el.scrollTop - i * DIAL_H) < 1 ? null : i;
+    el.scrollTo({ top: i * DIAL_H, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' });
+  };
+  // an endless dial is seven copies of its numbers; once it rests it hops back to the middle copy
+  const settle = () => { aim = null; if (loop && Math.floor(at / n) !== 3) go(3 * n + at % n); };
+  el.addEventListener('scroll', () => {
+    clearTimeout(rest); rest = setTimeout(settle, 160);
+    const i = clamp(Math.round(el.scrollTop / DIAL_H));
+    if (aim !== null) { if (i === aim) aim = null; return; }        // turning by itself to a chosen value
+    if (mark(i)) onPick(items[i % n].v);
+  }, { passive: true });
+  for (const t of ['pointerdown', 'wheel', 'touchstart']) el.addEventListener(t, () => { aim = null; }, { passive: true });
+  const pick = i => { i = clamp(i); if (i !== at) { go(i, true); onPick(items[i % n].v); } };
+  el.addEventListener('click', e => { const i = [...el.children].indexOf(e.target.closest('span')); if (i >= 0) pick(i); });
+  el.addEventListener('keydown', e => {
+    const d = { ArrowDown: 1, ArrowUp: -1, PageDown: 5, PageUp: -5 }[e.key];
+    if (d) { e.preventDefault(); pick(at + d); }
+  });
+  return {
+    el,
+    fill(list, endless) {
+      items = list; n = list.length; loop = !!endless; at = -1;
+      el.innerHTML = Array(loop ? 7 : 1).fill(list.map(x => `<span>${esc(x.t)}</span>`).join('')).join('');
+    },
+    has: v => items.some(x => x.v === v),
+    show(v, smooth) { const i = items.findIndex(x => x.v === v); if (i >= 0) go(loop ? 3 * n + i : i, smooth); },
+  };
+}
+const two = v => String(v).padStart(2, '0');
+function attachDials(form) {
+  let open = null;                                   // {inp, btn, box}
+  const inputs = [...form.querySelectorAll('.dt input[type=date],.dt input[type=time]')], btns = new Map();
+  const text = inp => {
+    if (!inp.value) return inp.type === 'date' ? 'Date' : 'Time';
+    if (inp.type === 'time') return inp.value.slice(0, 5);
+    const dn = Math.round(Date.parse(inp.value) / DAY);
+    return fmt(dn, { weekday: 'short', day: 'numeric', month: 'short', ...(ymd(dn).y !== ymd(todayDn()).y ? { year: 'numeric' } : {}) }).replace(',', '');
+  };
+  const close = () => { if (!open) return; open.box.remove(); open.btn.setAttribute('aria-expanded', false); open = null; };
+  const paint = () => {
+    for (const [inp, b] of btns) { const t = text(inp); b.textContent = t; b.setAttribute('aria-label', `${inp.getAttribute('aria-label')}, ${t}`); }
+    if (open && open.inp.hidden) close();
+  };
+  const put = (inp, v) => {
+    if (inp.value === v) return;
+    inp.value = v;
+    for (const t of ['input', 'change']) inp.dispatchEvent(new Event(t, { bubbles: true }));
+  };
+  function show(inp, btn) {
+    close();
+    if (document.activeElement && document.activeElement.matches('input')) document.activeElement.blur();   // put the keyboard away
+    const box = document.createElement('div'), pair = document.createElement('div'), acts = document.createElement('div');
+    box.className = 'dials'; pair.className = 'pair ' + inp.type; acts.className = 'dacts';
+    acts.innerHTML = `<button type="button">${inp.type === 'date' ? 'Today' : 'Now'}</button><button type="button">Done</button>`;
+    let set2;                                        // turns both dials to the input's value
+    if (inp.type === 'date') {
+      let mk, d;                                     // month as year * 12 + month; day
+      const days = () => { const y = Math.floor(mk / 12), m = mk % 12, f = dnOf(y, m, 1), c = dnOf(y, m + 1, 1) - f;
+        dayD.fill(Array.from({ length: c }, (_, i) => ({ v: i + 1, t: `${WD[ymd(f + i).wd].slice(0, 3)} ${i + 1}` }))); return c; };
+      const save = () => put(inp, isoDay(dnOf(Math.floor(mk / 12), mk % 12, Math.min(d, dnOf(Math.floor(mk / 12), mk % 12 + 1, 1) - dnOf(Math.floor(mk / 12), mk % 12, 1)))));
+      const dayD = dial('Day', v => { d = v; save(); });
+      // a shorter month shows its last day, but going on to a longer one brings the chosen day back
+      const monD = dial('Month', v => { mk = v; dayD.show(Math.min(d, days())); save(); });
+      set2 = smooth => {
+        const t = ymd(inp.value ? Math.round(Date.parse(inp.value) / DAY) : todayDn()), old = mk;
+        mk = t.y * 12 + t.m; d = t.d;
+        if (!monD.has(mk)) { monD.fill(Array.from({ length: 241 }, (_, i) => { const k = mk - 120 + i; return { v: k, t: `${MONTHS[k % 12]} ${Math.floor(k / 12)}` }; })); smooth = false; }
+        monD.show(mk, smooth);
+        if (mk !== old) { days(); smooth = false; }
+        dayD.show(d, smooth);
+      };
+      pair.append(monD.el, dayD.el);
+    } else {
+      let h, m;
+      const save = () => put(inp, `${two(h)}:${two(m)}`), upTo = c => Array.from({ length: c }, (_, i) => ({ v: i, t: two(i) }));
+      const hD = dial('Hour', v => { h = v; save(); }), mD = dial('Minute', v => { m = v; save(); });
+      hD.fill(upTo(24), true); mD.fill(upTo(60), true);
+      set2 = smooth => { [h, m] = (inp.value || '09:00').split(':').map(Number); hD.show(h, smooth); mD.show(m, smooth); };
+      pair.append(hD.el, mD.el);
+    }
+    acts.firstChild.onclick = () => {
+      const now = localParts(Date.now());
+      put(inp, inp.type === 'date' ? isoDay(dnOf(now.year, now.month - 1, now.day)) : `${two(now.hour)}:${two(now.minute)}`);
+      set2(true);
+    };
+    acts.lastChild.onclick = () => { close(); btn.focus(); };
+    box.append(pair, acts); inp.closest('.row').after(box);
+    set2(false);
+    open = { inp, btn, box }; btn.setAttribute('aria-expanded', true);
+    box.scrollIntoView({ block: 'nearest' });
+  }
+  for (const inp of inputs) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'dfield'; b.setAttribute('aria-expanded', false);
+    b.onclick = () => open && open.inp === inp ? close() : show(inp, b);
+    inp.after(b); btns.set(inp, b);
+  }
+  form.addEventListener('change', paint);            // the form may move the end along with the start
+  form.addEventListener('keydown', e => { if (e.key !== 'Escape') e.stopPropagation(); });   // arrows and T don't turn the wheel behind
+  paint();
+  return paint;
+}
 
 // ---------------------------------------------------------------- buttons
 $('today').addEventListener('click', () => goTo(level, todayDn(), 600));
@@ -1670,6 +1841,7 @@ function openAdd() {
     if (!all && wall(1) <= wall(0)) { len = 36e5; moved(); } else ended();
   };
   const form = sheet.querySelector('form');
+  attachDials(form);
   form.querySelector('.x').onclick = closeAdd;
   form.oninput = () => { $('a-err').textContent = ''; };
   form.onsubmit = async e => {
@@ -1897,7 +2069,7 @@ function openSettings() {
   }));
 }
 function paintAccount() {
-  $('add').hidden = !canAdd();
+  $('add').hidden = !canAdd(); draw();
   const el = $('acct');
   if (!el) return;
   if (!CFG.api) { el.innerHTML = '<p class="status">Calendars work on the hosted site, after you sign in.</p>'; return; }

@@ -52,10 +52,10 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #stage .hl{font-size:36px;fill:var(--accent);font-weight:500}
 #selday{fill:none;stroke:var(--accent);stroke-width:2}
 /* lens: glass over the selected day (magnifies the wheel beneath, bright rim, soft shadow) */
-#lens{position:absolute;left:0;top:0;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;display:none;place-items:center;align-content:center;pointer-events:none;z-index:3;overflow:hidden;isolation:isolate;
+#lens{position:absolute;left:0;top:0;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;display:grid;visibility:hidden;opacity:0;transition:opacity .25s,visibility .25s;place-items:center;align-content:center;pointer-events:none;z-index:3;overflow:hidden;isolation:isolate;
   -webkit-backdrop-filter:blur(3px) saturate(1.8);backdrop-filter:blur(3px) saturate(1.8);
   box-shadow:0 8px 22px rgba(0,0,0,.20),0 1px 3px rgba(0,0,0,.12),inset 0 0 0 .6px rgba(255,255,255,.75),inset 0 1.5px 1px rgba(255,255,255,.95),inset 0 -2px 3px rgba(0,0,0,.08),inset 0 0 10px rgba(255,255,255,.45)}
-#lens.on{display:grid}
+#lens.on{visibility:visible;opacity:1;transition-duration:.12s}
 #lens .mag{position:absolute;inset:0;z-index:-2;filter:blur(.7px) saturate(1.3);opacity:.85}
 #lens::before{content:'';position:absolute;inset:0;z-index:-1;border-radius:50%;background:radial-gradient(120% 80% at 30% 12%,rgba(255,255,255,.75),rgba(255,255,255,.12) 45%,rgba(255,255,255,0) 60%),radial-gradient(80% 60% at 70% 100%,rgba(255,255,255,.35),rgba(255,255,255,0) 70%),rgba(255,255,255,.28)}
 :root[data-mode=dark] #lens::before{background:radial-gradient(120% 80% at 30% 12%,rgba(255,255,255,.35),rgba(255,255,255,.05) 45%,rgba(255,255,255,0) 60%),rgba(20,22,26,.35)}
@@ -227,16 +227,16 @@ body.wide #scrim{background:rgba(0,0,0,.08);-webkit-backdrop-filter:blur(2px);ba
 #evsheet .acts .go{color:#169c3b;box-shadow:var(--glass-shadow),inset 0 0 0 1.5px #1fbf4a,inset 0 1.2px 1px var(--glass-hi)}
 #panel .dh .lk .n{display:inline-block;min-width:1.35em;font-variant-numeric:tabular-nums}
 #panel .dh .lk .n{min-width:1.25em;margin-right:.3em;text-align:right}
-/* help: ⓘ top right of the wheel area opens a glass card with a close × (wide screens only) */
+/* help: ⓘ top left of the wheel area opens a glass card with a close × (wide screens only) */
 #info{display:none}
-body.wide #info{display:grid;top:18px;right:calc(min(420px,32vw) + 36px)}
-body.wide #hint{top:82px;bottom:auto;right:calc(min(420px,32vw) + 36px);z-index:4;max-width:320px;padding:14px 46px 14px 16px;text-align:left;font-size:13.5px;color:var(--ink);pointer-events:auto;transition:opacity .2s,transform .2s}
+body.wide #info{display:grid;top:18px;left:24px}
+body.wide #hint{top:82px;bottom:auto;right:auto;left:24px;z-index:4;max-width:320px;padding:14px 46px 14px 16px;text-align:left;font-size:13.5px;color:var(--ink);pointer-events:auto;transition:opacity .2s,transform .2s}
 body.wide #hint.hidden{opacity:0;transform:translateY(-6px);pointer-events:none}
 #hint .x{position:absolute;top:8px;right:8px;width:30px;height:30px;border:0;border-radius:50%;padding:0;display:grid;place-items:center;background:rgba(127,127,127,.14);color:var(--ink);cursor:pointer}
 #hint .x svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 @media (hover:hover){#hint .x:hover{background:rgba(127,127,127,.26)}}
 #hint .x:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-/* new event: + beside the gear opens a glass form, near the top so the
+/* new event: + opens a glass form, near the top so the
    phone keyboard doesn't cover it */
 .round[hidden]{display:none}
 #addsheet{position:absolute;inset:0;z-index:8;display:grid;justify-items:center;align-items:start;padding:calc(env(safe-area-inset-top) + 16px) 16px 16px;background:rgba(0,0,0,.12);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);transition:opacity .2s;--ok-soft:#b9e2b0;--ok:#1fbf4a}
@@ -260,8 +260,28 @@ body.wide #addsheet{align-items:center}
 #addsheet .acts button{flex:1;min-height:46px;border:0;border-radius:999px;background:var(--glass);color:var(--ink);font:inherit;box-shadow:var(--glass-shadow),inset 0 0 0 .6px var(--glass-hi),inset 0 1.2px 1px var(--glass-hi);cursor:pointer}
 #addsheet .acts .go{color:#169c3b;box-shadow:var(--glass-shadow),inset 0 0 0 1.5px #1fbf4a,inset 0 1.2px 1px var(--glass-hi)}
 #addsheet .acts .go[disabled]{opacity:.5}
-#add{right:76px;bottom:max(6px,calc(env(safe-area-inset-bottom) - 16px))}
-body.wide #add{right:calc(min(420px,32vw) + 100px);bottom:10px}
+/* + at the wheel's top right; placeAdd() in app.js sets its height */
+#add{right:14px;top:6px;z-index:6}
+body.wide #add{right:calc(min(420px,32vw) + 36px)}
+#panel.beside .sub{margin-right:52px}
+/* date and time dials */
+#addsheet .dt input{display:none}
+#addsheet .dt input[hidden]+.dfield{display:none}
+.dfield{font:inherit;font-size:16px;color:var(--ink);background:transparent;border:1.5px solid var(--ok-soft);border-radius:10px;padding:6px 10px;min-height:44px;white-space:nowrap;font-variant-numeric:tabular-nums;cursor:pointer}
+.dfield[aria-expanded=true],.dfield:focus-visible{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok);outline:none}
+.dials{padding:8px 0 10px;border-bottom:1px solid var(--line)}
+.dials .pair{position:relative;display:grid;grid-template-columns:1.5fr 1fr;gap:8px}
+.dials .pair.time{grid-template-columns:1fr 1fr}
+.dials .pair::before{content:'';position:absolute;left:0;right:0;top:72px;height:36px;border-radius:10px;background:var(--wk);pointer-events:none}
+.dial{position:relative;height:180px;overflow-x:hidden;overflow-y:scroll;overscroll-behavior:contain;scroll-snap-type:y mandatory;touch-action:pan-y;scrollbar-width:none;padding:72px 0;border-radius:10px;outline:none;-webkit-mask-image:linear-gradient(transparent,#000 40%,#000 60%,transparent);mask-image:linear-gradient(transparent,#000 40%,#000 60%,transparent)}
+.dial::-webkit-scrollbar{display:none}
+.dial span{display:block;height:36px;line-height:36px;text-align:center;font-size:18px;color:var(--soft);white-space:nowrap;scroll-snap-align:center;font-variant-numeric:tabular-nums;cursor:pointer}
+.dial span.on{color:var(--ink);font-weight:600}
+.dial:focus-visible span.on{color:#169c3b}:root[data-mode=dark] .dial:focus-visible span.on{color:var(--ok)}
+.dials .dacts{display:flex;justify-content:space-between;margin-top:4px}
+.dials .dacts button{min-height:44px;padding:0 16px;border:0;background:none;color:#169c3b;font:inherit;font-weight:500;cursor:pointer}
+:root[data-mode=dark] .dials .dacts button{color:var(--ok)}
+.dials .dacts button:focus-visible{outline:2px solid var(--ok);outline-offset:-4px;border-radius:12px}
 /* split (Season zoom on the phone): header above the wheel, only the day list inside it */
 #panel.split h2{grid-template-columns:repeat(3,auto);justify-content:center;column-gap:.45em;line-height:1.15}
 #panel.split h2 .w{grid-column:1/-1;text-align:center}#panel.split h2 .y{text-align:left}
