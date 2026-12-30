@@ -296,7 +296,7 @@ body.wide #add{right:calc(min(420px,32vw) + 36px)}
 #panel.split h2{grid-template-columns:repeat(3,auto);justify-content:center;column-gap:.45em;line-height:1.15}
 #panel.split h2 .w{grid-column:1/-1;text-align:center}#panel.split h2 .y{text-align:left}
 #panel.split .sub{text-align:center}
-#panel.split .dlist{position:absolute;top:var(--ltop);left:var(--lside);right:var(--lside);bottom:0;margin:0}
+#panel.split .dlist{position:absolute;top:var(--ltop);left:var(--lleft);right:var(--lright);bottom:0;margin:0}
 
 /* inside a Claude chat (app/embed.js) */
 #expand,#embednote{display:none}

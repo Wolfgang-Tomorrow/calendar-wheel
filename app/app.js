@@ -322,12 +322,12 @@ const S = $('stage'), WG = $('wheel'), WIN = $('win'), HUB = $('hub'), CUR = $('
 const rad = a => a * Math.PI / 180, dir = a => [-Math.sin(rad(a)), Math.cos(rad(a))];
 const ndiff = a => { a = ((a % 360) + 360) % 360; return a > 180 ? a - 360 : a; };
 const angT = T => set.dir * 360 * T;
-const st = { k: .2, th: 0 };
+const st = { k: .2, th: 0, dx: 0 };   // scale, rotation, sideways shift of the wheel's middle in px
 let level = 'year', selDn = todayDn(), anim = null, built = null;
 let view = { W: 390, H: 844, ax: 195, ay: 800 };
 const curT = () => -st.th / (set.dir * 360);
 const curDn = () => dnFromTurn(curT() + 1e-9);
-const centre = () => [view.ax, view.ay - st.k * R.rim];
+const centre = () => [view.ax + st.dx, view.ay - st.k * R.rim];
 
 // Wide screens (Mac, iPad landscape): the detail panel docks on the right and the wheel uses the
 // space beside it; zoom levels are fitted to a width no wider than the screen is tall.
@@ -345,6 +345,12 @@ function kOf(lv) {
   if (lv === 'year') return Math.min(view.W - 16, (view.ay - 76) * 1.03) / 2030;
   const a = SPAN_DAYS[lv] / 365.25 * 360;
   return Math.min(view.fw * .96 / (2 * R.rim * Math.sin(rad(a / 2))), 14);
+}
+// Season zoom on the phone: the wheel is wider than the screen, so it moves over until the side with
+// the coming months is all in view and the past months run off the other edge.
+function dxOf(lv) {
+  if (lv !== 'season' || view.wide) return 0;
+  return set.dir * Math.max(0, kOf(lv) * R.rim + 8 - view.W / 2);
 }
 function relayout(ms = 300) { measure(); hubKey = ''; built = null; goTo(level, selDn, ms); }
 // the cursor always rests on the middle of the selected day, at every zoom level
@@ -477,7 +483,7 @@ function render() {
   const [cx, cy] = centre();
   WG.setAttribute('transform', `translate(${cx} ${cy}) scale(${st.k}) rotate(${st.th})`);
   HUB.setAttribute('transform', `rotate(${-st.th})`);
-  CUR.setAttribute('d', `M${view.ax},${view.ay + 14}L${view.ax},${cy + R.seasonIn * st.k}M${view.ax - 6},${view.ay + 22}L${view.ax},${view.ay + 12}L${view.ax + 6},${view.ay + 22}`);
+  CUR.setAttribute('d', `M${cx},${view.ay + 14}L${cx},${cy + R.seasonIn * st.k}M${cx - 6},${view.ay + 22}L${cx},${view.ay + 12}L${cx + 6},${view.ay + 22}`);
   const pxDay = st.k * 2 * Math.PI * 877 / 365.25;
   const key = (pxDay > 10 ? 'zd ' : '') + (pxDay > 22 ? 'zw ' : '') + (st.k * 100 > 28 ? 'zk ' : '') + (st.k > .42 ? 'zm' : '');
   if (key !== lodKey) { S.setAttribute('class', key); lodKey = key; }
@@ -576,18 +582,19 @@ function shapePanel(cx, cy) {
   let key, css, oblong = false;
   // the area above the wheel, its lower edge hugging the rim
   const capPath = rg => {
-    let hp, path;
-    if (rg >= W / 2) { hp = cy - Math.sqrt(rg * rg - (W / 2) ** 2); path = `M0 0H${W}V${hp.toFixed(1)}A${rg.toFixed(1)} ${rg.toFixed(1)} 0 0 0 0 ${hp.toFixed(1)}Z`; }
-    else { hp = cy; path = `M0 0H${W}V${cy.toFixed(1)}H${(cx + rg).toFixed(1)}A${rg.toFixed(1)} ${rg.toFixed(1)} 0 0 0 ${(cx - rg).toFixed(1)} ${cy.toFixed(1)}H0Z`; }
+    // each side: where the curve meets the screen edge, or, when it stops short of it, its widest point
+    const x0 = Math.max(0, cx - rg), x1 = Math.min(W, cx + rg), yAt = x => cy - Math.sqrt(Math.max(0, rg * rg - (x - cx) ** 2));
+    const y0 = yAt(x0), y1 = yAt(x1), hp = Math.max(y0, y1), n = v => v.toFixed(1);
+    const path = `M0 0H${W}V${n(y1)}H${n(x1)}A${n(rg)} ${n(rg)} 0 0 0 ${n(x0)} ${n(y0)}H0Z`;
     return { hp, path };
   };
   if (panelSplit) {
     panelArc = { cx, cy, r };
-    const { path } = capPath(rimR + gap), side = (W - 2 * r) / 2 + 18;
+    const { path } = capPath(rimR + gap);
     const circle = `M${(cx - r).toFixed(1)} ${cy.toFixed(1)}a${r.toFixed(1)} ${r.toFixed(1)} 0 1 1 ${(2 * r).toFixed(1)} 0a${r.toFixed(1)} ${r.toFixed(1)} 0 1 1 ${(-2 * r).toFixed(1)} 0Z`;
     key = `split ${Math.round(cy)} ${Math.round(r)} ${Math.round(cx)} ${Math.round(headTop)} ${Math.round(headBot)}`;
     css = { height: (cy + r) + 'px', maxHeight: 'none', clipPath: `path('${path}${circle}')`, padding: `${headTop.toFixed(0)}px 18px 0` };
-    p.style.setProperty('--ltop', (cy - r) + 'px'); p.style.setProperty('--lside', side + 'px');
+    p.style.setProperty('--ltop', (cy - r) + 'px'); p.style.setProperty('--lleft', Math.max(0, cx - r) + 18 + 'px'); p.style.setProperty('--lright', Math.max(0, W - cx - r) + 18 + 'px');
   } else if (panelCap) {
     const { r: rg } = panelCap, { hp, path } = capPath(rg);
     key = `cap ${Math.round(hp)} ${Math.round(rg)} ${Math.round(cx)}`;
@@ -663,13 +670,13 @@ function placeAdd(cy) {
   b.style.top = Math.max(min, 2 * cy - low - b.offsetHeight).toFixed(1) + 'px';
   if ($('panel').classList.contains('beside') !== beside) { $('panel').classList.toggle('beside', beside); hubKey = ''; }   // the sun and tide lines leave room for it
 }
-function animateTo(k, th, ms = 380) {
+function animateTo(k, th, dx, ms = 380) {
   stop();
-  const k0 = st.k, th0 = st.th, t0 = performance.now();
+  const k0 = st.k, th0 = st.th, dx0 = st.dx, t0 = performance.now();
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) ms = 1;
   const step = now => {
     const p = Math.max(0, Math.min(1, (now - t0) / ms)), e = 1 - Math.pow(1 - p, 3);   // rAF time can be before t0
-    st.k = k0 * Math.pow(k / k0, e); st.th = th0 + (th - th0) * e;
+    st.k = k0 * Math.pow(k / k0, e); st.th = th0 + (th - th0) * e; st.dx = dx0 + (dx - dx0) * e;
     render();
     anim = p < 1 ? requestAnimationFrame(step) : null;
   };
@@ -681,7 +688,7 @@ function goTo(lv, dn, ms) {
   let T = snapTurn(lv, dn), th = thOf(T);
   // long jumps: start one quarter turn away so the spin stays short
   if (Math.abs(th - st.th) > 400) { st.th = th + Math.sign(st.th - th) * 90; built = null; }
-  animateTo(kOf(lv), th, ms);
+  animateTo(kOf(lv), th, dxOf(lv), ms);
 }
 const step = n => { scrolled(); goTo(level, selDn + n, 220); };
 function zoomStep(n) { const i = Math.max(0, Math.min(LEVELS.length - 1, LEVELS.indexOf(level) + n)); if (LEVELS[i] !== level) goTo(LEVELS[i], selDn, 1); }
@@ -1665,7 +1672,7 @@ function start() {
   const q = new URLSearchParams(location.search);        // links from Claude: /?date=2027-03-14&zoom=season
   if (/^\d{4}-\d{2}-\d{2}$/.test(q.get('date') || '') && !Number.isNaN(Date.parse(q.get('date')))) selDn = Math.round(Date.parse(q.get('date')) / DAY);
   if (LEVELS.includes(q.get('zoom'))) level = q.get('zoom');
-  st.k = kOf(level); st.th = thOf(snapTurn(level, selDn));
+  st.k = kOf(level); st.dx = dxOf(level); st.th = thOf(snapTurn(level, selDn));
   render(); scheduleSync();
   if (location.search.includes('signedin')) history.replaceState(null, '', location.pathname);
   loadAccount().then(() => syncEvents(true));
