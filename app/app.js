@@ -69,10 +69,11 @@ function holidays(y) {
   if (holCache[key]) return holCache[key];
   const H = {};
   // two holiday sets can share a day (New Year, Christmas): keep one name when they mean the same day
-  const add = (dn, pt, en, off = true) => {
+  const add = (dn, pt, en, off = true, us = false) => {   // us: only a US holiday, so not a day off here
     const h = H[dn];
-    if (!h) H[dn] = [pt, en, off];
-    else if (h[1] !== en && h[1] !== pt) H[dn] = [h[0] + ' · ' + pt, h[1] + ' · ' + en, h[2] || off];
+    if (!h) { H[dn] = [pt, en, off, us]; return; }
+    h[3] = h[3] && us;
+    if (h[1] !== en && h[1] !== pt) H[dn] = [h[0] + ' · ' + pt, h[1] + ' · ' + en, h[2] || off, h[3]];
     else h[2] = h[2] || off;
   };
   if (set.holidays !== 'none') {
@@ -95,11 +96,11 @@ function holidays(y) {
     if (set.holidays === 'pt-porto') add(dnOf(y, 5, 24), 'São João', 'Porto municipal holiday');
   }
   if (set.usHolidays) {
-    // US federal holidays. They count as days off only when Portugal's are switched off.
+    // US federal holidays. They count as days off (red) only when Portugal's are switched off; beside those they are blue.
     const off = set.holidays === 'none';
     const nth = (m, wd, n) => { const f = dnOf(y, m, 1); return f + (wd - ymd(f).wd + 7) % 7 + 7 * (n - 1); };
     const last = (m, wd) => { const l = dnOf(y, m + 1, 0); return l - (ymd(l).wd - wd + 7) % 7; };
-    const us = (dn, en) => add(dn, en, 'US federal holiday', off);
+    const us = (dn, en) => add(dn, en, 'US federal holiday', off, !off);
     us(dnOf(y, 0, 1), "New Year's Day");
     us(nth(0, 0, 3), 'Martin Luther King Jr. Day');
     us(nth(1, 0, 3), "Presidents' Day");
@@ -359,7 +360,20 @@ const oldestDn = () => selDn < todayDn() ? -Infinity : todayDn() - PAST_DAYS;
 let syncTimer = null;
 function scheduleSync() { clearInterval(syncTimer); if (CFG.api && set.refresh > 0) syncTimer = setInterval(() => syncEvents(true), set.refresh * 6e4); }
 if (window.WHEEL_CFG) document.addEventListener('visibilitychange', () => { if (!document.hidden && !account) loadAccount(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) syncEvents(false); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { newDay(); syncEvents(false); } });
+// The page often stays open overnight. When the date changes, a wheel left on "today" moves on to the
+// new day; one left on another day stays there and only the today marks move. Not under someone's finger
+// or an open dialog: then it waits for the next look.
+let dayWas = todayDn();
+function newDay() {
+  const now = todayDn();
+  if (now === dayWas || document.hidden || g || curEv || !$('addsheet').classList.contains('hidden')) return;
+  const follow = selDn === dayWas;
+  dayWas = now;
+  if (follow) goTo(level, now, 600); else { hubKey = ''; draw(); }
+}
+setInterval(newDay, 3e4);
+addEventListener('pageshow', newDay);
 
 // ---------------------------------------------------------------- geometry and view
 const S = $('stage'), WG = $('wheel'), WIN = $('win'), HUB = $('hub'), OVER = $('over'), CUR = $('cursor');
@@ -401,12 +415,14 @@ function kOf(lv, span) {                 // span: just the days across the scree
   if (lv === 'year') return Math.min(view.W - 16, (view.ay - 76) * 1.03) / 2030;
   const a = SPAN_DAYS[lv] / 365.25 * 360;
   const k = Math.min(view.fw * .96 / (2 * R.rim * Math.sin(rad(a / 2))), 14);
+  if (lv === 'day') return Math.min(k, (view.H - 20 - DAY_TOP) / (921 - R.dayIn));   // the days and the first event lane fit the height
   if (lv !== 'season' || view.wide || span) return k;
   // Season zoom on the phone: as big as fits between the header and the bottom, with the coming
   // months in view on one side and the day marker and its lens just clear of the corner button
   const high = view.ay - $('safetop').getBoundingClientRect().height - 20 - HEAD_BIG;
   return Math.max(k, Math.min(view.W - RIM_GAP - 88, high / 2) / R.rim);
 }
+const DAY_TOP = 84;                  // px kept free above the day ring on wide screens, for the date and the buttons
 const RIM_GAP = 4, HEAD_BIG = 116;   // px beside the wheel at Season zoom; height of the header above it in large type
 // Season zoom on the phone: the wheel is wider than the screen, so it moves over until the side with
 // the coming months is all in view and the past months run off the other edge. Two months zoom: the
@@ -417,8 +433,11 @@ function dxOf(lv) {
 }
 // Two months zoom on the phone: the wheel sits lower, nearer the bottom edge: as far as leaves the day
 // ring and the first event lane clear of the today button, and the marker's foot on screen.
+// Wide screens: at the closest zooms the rings are so tall that the days would be above the top of the
+// window; the wheel sits lower there, and the outer event lanes run off the bottom instead.
 function yOf(lv) {
-  if (lv !== 'twomonths' || view.wide) return 0;
+  if (view.wide) return Math.max(0, DAY_TOP - (view.ay - (R.rim - R.dayIn) * kOf(lv)));
+  if (lv !== 'twomonths') return 0;
   const b = $('today'), k = kOf(lv), x = view.ax + dxOf(lv) - (set.dir < 0 ? b.offsetLeft + b.offsetWidth / 2 : $('gear').offsetLeft + b.offsetWidth / 2);
   const lane = 924 * k, up = R.rim * k - Math.sqrt(Math.max(0, lane * lane - x * x));   // how far above the wheel's lowest point the lane is there
   return Math.max(0, Math.min(b.offsetTop + up, view.H - 24) - view.ay);
@@ -459,7 +478,7 @@ function build() {
   built = key;
   const m0 = cm - 6, from = dnOf(Math.floor(m0 / 12), m0 % 12, 1), to = dnOf(Math.floor((m0 + 12) / 12), (m0 + 12) % 12, 1);
   const A = dn => angT(turnOf(dn));
-  const out = [], wk = [], hol = [], tick = [], tickL = [], dlab = [];
+  const out = [], wk = [], hol = [], usHol = [], tick = [], tickL = [], dlab = [];
   // multi-day events: arcs in lanes between the days and the months, first-come lanes, at most 3
   const vis = spans.filter(x => x.d1 >= from && x.d1 >= oldest && x.d0 < to && shown(x.ev)).sort((a, b) => a.d0 - b.d0 || b.d1 - a.d1);
   const spanSet = new Set(vis.map(x => x.ev)), laneEnd = [], arcs = [];
@@ -488,12 +507,12 @@ function build() {
     const t = ymd(dn), a0 = A(dn), a1 = A(dn + 1), am = (a0 + a1) / 2;
     if (set.weekend && t.wd >= 5) wk.push(sector(R.dayIn, R.dayOut, a0, a1));
     const h = holOf(dn);
-    if (h) hol.push(sector(R.dayIn, R.dayOut, a0, a1));
+    if (h) (h[3] ? usHol : hol).push(sector(R.dayIn, R.dayOut, a0, a1));
     if (t.d !== 1) (dn === weekStartDn(dn) ? tickL : tick).push(radial(R.dayOut - (dn === weekStartDn(dn) ? 12 : 7), R.dayOut, a0));
-    const cls = (t.wd >= 5 ? ' we' : '') + (h ? ' hol' : '') + (dn === todayDn() ? ' today' : '');
+    const cls = (t.wd >= 5 ? ' we' : '') + (h ? ' hol' + (h[3] ? ' us' : '') : '') + (dn === todayDn() ? ' today' : '');
     dlab.push(label(t.d, 877, am, 'dnum' + cls), label('MTWTFSS'[t.wd], 861, am, 'dwd' + cls));
   }
-  out.unshift(`<path class="wkend" d="${wk.join('')}"/><path class="holfill" d="${hol.join('')}"/>`);
+  out.unshift(`<path class="wkend" d="${wk.join('')}"/><path class="holfill" d="${hol.join('')}"/><path class="holfill us" d="${usHol.join('')}"/>`);
   out.push(`<path class="tick" d="${tick.join('')}"/><path class="tick mon" d="${tickL.join('')}"/>${arcs.join('')}`);
   // months
   const ml = [], big = [];
@@ -543,7 +562,7 @@ function build() {
     L.r = a; L.x = x; L.y = y; L.el.setAttribute('x', x); L.el.setAttribute('y', y);
   }
   dots = [...OVER.querySelectorAll('.moon')];
-  dotR = 0; lodKey = '';
+  dotR = 0; lodKey = null;                              // not '': that is Year zoom's own key, and the last zoom's look would stay on
 }
 
 const seasonR = new Map();
@@ -564,7 +583,7 @@ function render() {
   } else if (sqWas) { WG.parentElement.removeAttribute('clip-path'); for (const L of labels) L.f = null; dotR = 0; }
   sqWas = sq;
   HUB.setAttribute('transform', `rotate(${-st.th})`);
-  const foot = view.ay + st.y + 22 - Math.min(6, st.y);
+  const foot = view.wide ? view.ay + 22 : view.ay + st.y + 22 - Math.min(6, st.y);
   CUR.setAttribute('d', `M${cx},${foot - 8}L${cx},${cy + R.seasonIn * st.k}M${cx - 6},${foot}L${cx},${foot - 10}L${cx + 6},${foot}`);
   const pxDay = st.k * 2 * Math.PI * 877 / 365.25;
   const key = (pxDay > 10 ? 'zd ' : '') + (pxDay > 22 ? 'zw ' : '') + (st.k * 100 > 28 ? 'zk ' : '') + (st.k > .42 ? 'zm ' : '') + (sq ? 'sq' : '');
@@ -656,17 +675,17 @@ const HEAD_HW = 129;   // half the width of the header's widest line inside the 
 let panelShape = '', panelArc = null, panelCap = null, panelSplit = null;
 function shapePanel(cx, cy) {
   const p = $('panel'), strip = on => document.documentElement.classList.toggle('paneltop', on);   // colours the strip behind the phone's clock
-  if (isWide()) { strip(false); if (panelShape) { p.removeAttribute('style'); p.classList.remove('oblong', 'split'); panelShape = ''; panelArc = panelCap = panelSplit = null; panelFade(); } return; }
+  if (isWide()) { strip(false); if (panelShape) { p.removeAttribute('style'); p.classList.remove('oblong', 'split', 'solid'); panelShape = ''; panelArc = panelCap = panelSplit = null; panelFade(); } return; }
   const W = view.W, H = view.H;
   const rimR = R.rim * st.k, gap = 10;
-  let r = 0;
+  let r = 0, solid = false;
   panelArc = panelCap = panelSplit = null;
   const inR = R.seasonIn * st.k - 8, headTop = $('safetop').getBoundingClientRect().height + 10, headBot = cy - rimR - gap;
   if (level !== 'year' && inR > 140 && cy + inR < H - 60 && headBot - headTop >= 100) { r = inR; panelSplit = { big: headBot - headTop >= HEAD_BIG - 1 }; }
   else if (cy + rimR <= H - 4 && cy - rimR - gap > H * .3) panelCap = { cx, cy, r: rimR + gap };
   else for (const ring of [R.seasonIn, R.monthIn, R.dayIn]) {
     const rr = ring * st.k - 8, bottom = cy + rr;
-    if (rr > 110 && bottom > H * .34 && bottom < H - 120) { r = rr; break; }
+    if (rr > 110 && bottom > H * .34 && bottom < H - 120) { r = rr; solid = ring === R.dayIn; break; }
   }
   let key, css, oblong = false;
   // the area above the wheel, its lower edge hugging the rim
@@ -716,6 +735,7 @@ function shapePanel(cx, cy) {
     css = { height: '', maxHeight: '', clipPath: '', padding: '' };
   }
   strip(!oblong);
+  p.classList.toggle('solid', solid);                   // it covers the dark month ring, which would show through the glass as a smear
   if (key !== panelShape) {
     Object.assign(p.style, css); p.classList.toggle('oblong', oblong); p.classList.toggle('split', !!panelSplit);
     panelShape = key; if (pBase !== null) paintPanel(); else panelFade();
@@ -756,7 +776,8 @@ function scrolled() {
 function scrollEnd() { clearTimeout(scrollTimer); scrolling = false; }
 // + sits at the wheel's top right as today and the gear sit at its bottom corners: at the same height
 // above the wheel's middle as they are below it (wide screens: the top corner). Where that is off the screen it stops at the top edge;
-// on the phone, when the panel's header is up there, just under the year.
+// on the phone, when the panel's header is up there, just under the year. At Year zoom it is always there:
+// beside the small wheel it would cover the day list and its bars.
 function placeAdd(cy) {
   const b = $('add'); if (b.hidden) return;
   if (view.wide) { b.style.top = '18px'; return; }
@@ -765,10 +786,10 @@ function placeAdd(cy) {
   if (!panelSplit && !$('panel').classList.contains('oblong')) {
     const h = $('panel').querySelector('h2'), hb = h ? h.offsetTop + h.offsetHeight + 4 : 0;
     if (hb > min) min = hb;
-    beside = 2 * cy - low - b.offsetHeight < hb + 50;
+    beside = !!panelCap || 2 * cy - low - b.offsetHeight < hb + 50;
   }
   if (panelSplit) for (const t of $('panel').querySelectorAll('.sub:not([hidden])')) min = Math.max(min, t.getBoundingClientRect().bottom + 6);   // below the header
-  b.style.top = Math.max(min, 2 * cy - low - b.offsetHeight).toFixed(1) + 'px';
+  b.style.top = (panelCap ? min : Math.max(min, 2 * cy - low - b.offsetHeight)).toFixed(1) + 'px';
   if ($('panel').classList.contains('beside') !== beside) { $('panel').classList.toggle('beside', beside); hubKey = ''; }   // the sun and tide lines leave room for it
 }
 function animateTo(k, th, dx, s, y, ms = 380) {
@@ -1679,7 +1700,7 @@ function panelDay(d, row, dn, multiSet, lanes) {
   const li = (e, k) => `<li data-ev="${evKey(e)}"><span class="k">${k}</span><span class="t">${sw(e)}${esc(e.title || '(no title)')}</span></li>`;
   const rows = on.filter(x => x.lane >= barMax()).map(x => li(x.ev, '<span class="to"></span>' + fmt(x.d1, { day: 'numeric', month: 'short' }))).join('') + ev.map(e => li(e, e.allDay ? 'All day' : hhmm(e.s))).join('');
   return `<section class="day${d === dn ? ' cur' : ''}${d === todayDn() ? ' td' : ''}${t.wd >= 5 ? ' we' : ''}${bars.length ? ' hb' : ''}" data-day="${d}" style="grid-row:${row};--bars:${Math.max(0, ...bars.map(x => x.lane + 1))}">
-    <div class="dh"><button class="lk" data-dn="${d}" data-lv="day"><span class="n">${t.d}</span>${WD[t.wd]}</button>${d === todayDn() ? '<span class="tag">Today</span>' : ''}${hol ? `<span class="hol">${esc(hol[0])}</span>` : ''}</div>
+    <div class="dh"><button class="lk" data-dn="${d}" data-lv="day"><span class="n">${t.d}</span>${WD[t.wd]}</button>${d === todayDn() ? '<span class="tag">Today</span>' : ''}${hol ? `<span class="hol${hol[3] ? ' us' : ''}">${esc(hol[0])}</span>` : ''}</div>
     ${rows ? `<ul>${rows}</ul>` : `<p class="none">${bars.length ? '&nbsp;' : 'No events'}</p>`}</section>`;
 }
 function panelBar(x, from, to) {
@@ -1746,11 +1767,20 @@ function paintPanel() {
   if (h2.dataset.fit !== fitKey) { h2.innerHTML = hd(53, 'September', 'Summer', 2026); fitLine(h2, isWide() || (panelSplit && panelSplit.big) ? 26 : 21, 14); h2.dataset.fit = fitKey; }
   h2.innerHTML = hd(w.n, MONTHS[ymd(dn).m], se.s.name, ymd(dn).y, dn);
   const len = Math.round(s.len);
-  sub.innerHTML = `☀ ${hhmm(s.rise)}–${hhmm(s.set)} · ${Math.floor(len / 60)} h ${String(len % 60).padStart(2, '0')} · ${moonIcon(mo)} ${mo.ev ? `${PHASE_AT[mo.ev.q]} ${hhmm(mo.ev.ms)}` : `${mo.illum}%`}${off !== off0 ? ` · ${off > off0 ? 'Clocks go forward' : 'Clocks go back'}` : ''}`;
+  sub.innerHTML = `☀ ${hhmm(s.rise)}–${hhmm(s.set)} · <span class="len">${Math.floor(len / 60)} h ${String(len % 60).padStart(2, '0')} · </span>${moonIcon(mo)} ${mo.ev ? `${PHASE_AT[mo.ev.q]} ${hhmm(mo.ev.ms)}` : `${mo.illum}%`}${off !== off0 ? ` · ${off > off0 ? 'Clocks go forward' : 'Clocks go back'}` : ''}`;
   const tl = tideLine(dn), te = p.querySelector('.tide');
   te.innerHTML = tl; te.title = place().tide ? 'Official prediction, Instituto Hidrográfico: ' + TIDE_STATION[place().tide] : ''; te.hidden = !tl;
   const fs = p.classList.contains('oblong') ? 14 : 15;
-  fitLine(sub, fs, 11); fitLine(te, fs, 11);
+  // inside the wheel the line has only the header's width: on the days it says more (a moon phase's time,
+  // the clocks changing) the length of the day gives way
+  if (p.classList.contains('oblong')) {
+    const g = document.createRange(); g.selectNodeContents(sub);
+    const wide = () => g.getBoundingClientRect().width > 2 * HEAD_HW + 4;
+    let f = fs; sub.style.fontSize = f + 'px';
+    if (wide()) sub.querySelector('.len').remove();
+    while (wide() && f > 11) sub.style.fontSize = --f + 'px';
+  } else fitLine(sub, fs, 11);
+  fitLine(te, fs, 11);
   // the day list
   const L = p.querySelector('.dlist'), inner = L.querySelector('.dl-in'), sk = JSON.stringify(set) + todayDn() + barMax();
   let fresh = false;
