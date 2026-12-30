@@ -362,16 +362,28 @@ if (window.WHEEL_CFG) document.addEventListener('visibilitychange', () => { if (
 document.addEventListener('visibilitychange', () => { if (!document.hidden) syncEvents(false); });
 
 // ---------------------------------------------------------------- geometry and view
-const S = $('stage'), WG = $('wheel'), WIN = $('win'), HUB = $('hub'), CUR = $('cursor');
+const S = $('stage'), WG = $('wheel'), WIN = $('win'), HUB = $('hub'), OVER = $('over'), CUR = $('cursor');
 const rad = a => a * Math.PI / 180, dir = a => [-Math.sin(rad(a)), Math.cos(rad(a))];
 const ndiff = a => { a = ((a % 360) + 360) % 360; return a > 180 ? a - 360 : a; };
 const angT = T => set.dir * 360 * T;
-const st = { k: .2, th: 0, dx: 0 };   // scale, rotation, sideways shift of the wheel's middle in px
+const st = { k: .2, th: 0, dx: 0, s: 1, y: 0 };   // scale, rotation, sideways shift of the wheel's middle in px, squeeze, px lower than usual
+// The squeeze: at Two months zoom on the phone the half of the wheel with the coming months is narrower
+// (st.s times its width), so more of them are on screen. That half is a stretched copy of the drawing
+// (#sq); the names and moons (#over) are placed on the squeezed rings one by one, so they keep their shape.
+const SQUEEZE = .8;
+const sOf = lv => lv === 'twomonths' && !view.wide ? SQUEEZE : 1;
+const onSq = x => st.s < 1 && x * set.dir < 0;          // x: from the wheel's middle
+const sqX = x => onSq(x) ? x * st.s : x;
+const spot = (t, rr) => [sqX(-rr * Math.sin(t)), rr * Math.cos(t)];   // t: angle on screen, from the bottom
+const upright = (a, rr) => {                          // where a mark at angle a goes in #over, and how it is turned
+  const t = rad(a + st.th), th = rad(-st.th), [x, y] = spot(t, rr), b = onSq(-Math.sin(t)) ? Math.atan2(Math.sin(t), st.s * Math.cos(t)) : t;
+  return `translate(${(x * Math.cos(th) - y * Math.sin(th)).toFixed(2)} ${(x * Math.sin(th) + y * Math.cos(th)).toFixed(2)}) rotate(${(b * 180 / Math.PI - st.th).toFixed(2)})`;
+};
 let level = 'year', selDn = todayDn(), anim = null, built = null;
 let view = { W: 390, H: 844, ax: 195, ay: 800 };
 const curT = () => -st.th / (set.dir * 360);
 const curDn = () => dnFromTurn(curT() + 1e-9);
-const centre = () => [view.ax + st.dx, view.ay - st.k * R.rim];
+const centre = () => [view.ax + st.dx, view.ay + st.y - st.k * R.rim];
 
 // Wide screens (Mac, iPad landscape): the detail panel docks on the right and the wheel uses the
 // space beside it; zoom levels are fitted to a width no wider than the screen is tall.
@@ -402,6 +414,14 @@ const RIM_GAP = 4, HEAD_BIG = 116;   // px beside the wheel at Season zoom; heig
 function dxOf(lv) {
   if ((lv !== 'season' && lv !== 'twomonths') || view.wide) return 0;
   return set.dir * Math.max(0, kOf('season', lv === 'twomonths') * R.rim + (lv === 'season' ? RIM_GAP : 8) - view.W / 2);
+}
+// Two months zoom on the phone: the wheel sits lower, nearer the bottom edge: as far as leaves the day
+// ring and the first event lane clear of the today button, and the marker's foot on screen.
+function yOf(lv) {
+  if (lv !== 'twomonths' || view.wide) return 0;
+  const b = $('today'), k = kOf(lv), x = view.ax + dxOf(lv) - (set.dir < 0 ? b.offsetLeft + b.offsetWidth / 2 : $('gear').offsetLeft + b.offsetWidth / 2);
+  const lane = 924 * k, up = R.rim * k - Math.sqrt(Math.max(0, lane * lane - x * x));   // how far above the wheel's lowest point the lane is there
+  return Math.max(0, Math.min(b.offsetTop + up, view.H - 24) - view.ay);
 }
 function relayout(ms = 300) { measure(); hubKey = ''; built = null; goTo(level, selDn, ms); }
 // the cursor always rests on the middle of the selected day, at every zoom level
@@ -509,33 +529,45 @@ function build() {
       .replace('<text ', `<text data-k="${k}" data-s0=""${f1(Math.min(angT(a), angT(b)))}" data-s1="${f1(Math.max(angT(a), angT(b)))}" `));
   out.push(`<path class="sline" d="${sl.join('')}"/>`);
   // moon
+  const moons = [];
   if (set.moon) for (const p of phasesBetween(from, to)) if (p.q % 2 === 0) {
-    out.push(`<g class="moon ${p.q ? 'full' : 'new'}" data-a="${f1((A(p.dn) + A(p.dn + 1)) / 2)}">${MOON[p.q]}</g>`);
+    moons.push(`<g class="moon ${p.q ? 'full' : 'new'}" data-a="${f1((A(p.dn) + A(p.dn + 1)) / 2)}">${MOON[p.q]}</g>`);
   }
-  out.push(`<g class="dl">${dlab.join('')}</g><g class="bl">${big.join('')}</g>`);
-  WIN.innerHTML = out.join('');
-  labels = [...WIN.querySelectorAll('text[data-r]')].map(el => ({ el, r: +el.dataset.r, x: el.getAttribute('x'), y: el.getAttribute('y'), f: false,
+  out.push(`<g class="dl">${dlab.join('')}</g>`);
+  WIN.innerHTML = out.join(''); OVER.innerHTML = moons.join('') + `<g class="bl">${big.join('')}</g>`;
+  labels = [...S.querySelectorAll('#win text[data-r],#over text[data-r]')].map(el => ({ el, over: OVER.contains(el), r: +el.dataset.r, x: el.getAttribute('x'), y: el.getAttribute('y'), f: false,
     s0: el.dataset.s0 === undefined ? null : +el.dataset.s0, s1: +el.dataset.s1, mid: +el.dataset.r, hw: el.textContent.length * 10.5 / SEASON_LR * 180 / Math.PI }));
   // a rebuild keeps each season name where it was, so a name riding out with its slice doesn't jump
   for (const L of labels) if (L.s0 !== null && seasonR.has(L.el.dataset.k)) {
     const a = seasonR.get(L.el.dataset.k), [x, y] = dir(a).map(v => (v * SEASON_LR).toFixed(2));
     L.r = a; L.x = x; L.y = y; L.el.setAttribute('x', x); L.el.setAttribute('y', y);
   }
-  dots = [...WIN.querySelectorAll('.moon')];
+  dots = [...OVER.querySelectorAll('.moon')];
   dotR = 0; lodKey = '';
 }
 
 const seasonR = new Map();
 let labels = [], dots = [], dotR = 0, moonAt = 0, lodKey = '', queued = false, hubKey = '';
+let sqWas = false;
 function render() {
   queued = false;
   build();
   const [cx, cy] = centre();
   WG.setAttribute('transform', `translate(${cx} ${cy}) scale(${st.k}) rotate(${st.th})`);
+  OVER.setAttribute('transform', WG.getAttribute('transform'));
+  const sq = st.s < 1;
+  if (sq) {
+    const right = set.dir < 0, half = on => ({ x: Math.round(cx) - (on ? 0 : 5000), width: 5000 });
+    for (const [id, on] of [['sqkeep', !right], ['sqpress', right]]) for (const [k, v] of Object.entries(half(on))) $(id).firstElementChild.setAttribute(k, v);
+    WG.parentElement.setAttribute('clip-path', 'url(#sqkeep)');
+    $('sq').firstElementChild.setAttribute('transform', `translate(${cx} 0) scale(${st.s} 1) translate(${-cx} 0)`);
+  } else if (sqWas) { WG.parentElement.removeAttribute('clip-path'); for (const L of labels) L.f = null; dotR = 0; }
+  sqWas = sq;
   HUB.setAttribute('transform', `rotate(${-st.th})`);
-  CUR.setAttribute('d', `M${cx},${view.ay + 14}L${cx},${cy + R.seasonIn * st.k}M${cx - 6},${view.ay + 22}L${cx},${view.ay + 12}L${cx + 6},${view.ay + 22}`);
+  const foot = view.ay + st.y + 22 - Math.min(6, st.y);
+  CUR.setAttribute('d', `M${cx},${foot - 8}L${cx},${cy + R.seasonIn * st.k}M${cx - 6},${foot}L${cx},${foot - 10}L${cx + 6},${foot}`);
   const pxDay = st.k * 2 * Math.PI * 877 / 365.25;
-  const key = (pxDay > 10 ? 'zd ' : '') + (pxDay > 22 ? 'zw ' : '') + (st.k * 100 > 28 ? 'zk ' : '') + (st.k > .42 ? 'zm' : '');
+  const key = (pxDay > 10 ? 'zd ' : '') + (pxDay > 22 ? 'zw ' : '') + (st.k * 100 > 28 ? 'zk ' : '') + (st.k > .42 ? 'zm ' : '') + (sq ? 'sq' : '');
   if (key !== lodKey) { S.setAttribute('class', key); lodKey = key; }
   // While the wheel or the day list is being scrolled, from one zoom level before the day numbers
   // disappear outward, a glass lens over the selected day shows its number.
@@ -559,7 +591,7 @@ function render() {
   placeAdd(cy);
   const SR = SEASON_LR * st.k, cur = -st.th, m = 14;
   const covered = panelArc && SR < panelArc.r;          // the phone panel hides the season ring
-  const onScreen = a => { const t = rad(a + st.th), x = cx - SR * Math.sin(t), y = cy + SR * Math.cos(t); return !covered && x > m && x < view.W - m && y > m && y < view.H - m; };
+  const onScreen = a => { const p = spot(rad(a + st.th), SR), x = cx + p[0], y = cy + p[1]; return !covered && x > m && x < view.W - m && y > m && y < view.H - m; };
   let more = false;
   for (const L of labels) if (L.s0 !== null) {
     const N = 48, step = (L.s1 - L.s0) / N, vis = [];
@@ -580,7 +612,7 @@ function render() {
       }
       const e0 = L.s0 + L.hw, e1 = L.s1 - L.hw;
       // the whole slice has left the screen: ride out with it
-      const near = b => { const t = rad(b + st.th), x = cx - SR * Math.sin(t), y = cy + SR * Math.cos(t); return x > -60 && x < view.W + 60 && y > -60 && y < view.H + 60; };
+      const near = b => { const p = spot(rad(b + st.th), SR), x = cx + p[0], y = cy + p[1]; return x > -60 && x < view.W + 60 && y > -60 && y < view.H + 60; };
       if (!best && near(L.r) && !covered) a = L.r;
       else if (best && best.hi - best.lo >= 2 * L.hw) a = Math.min(best.hi - L.hw, Math.max(best.lo + L.hw, L.mid));
       else a = e0 <= e1 ? Math.min(e1, Math.max(e0, best ? (best.lo + best.hi) / 2 : cur)) : L.mid;
@@ -599,11 +631,13 @@ function render() {
   if (more) draw();
   for (const L of labels) {
     const flip = Math.abs(ndiff(L.r + st.th)) > 90;
-    if (flip !== L.f) { L.f = flip; L.el.setAttribute('transform', `rotate(${L.r + (flip ? 180 : 0)} ${L.x} ${L.y})`); }
+    if (sq && L.over) L.el.setAttribute('transform', `${upright(L.r, Math.hypot(L.x, L.y))} rotate(${flip ? 180 : 0}) translate(${-L.x} ${-L.y})`);
+    else if (flip !== L.f) { L.f = flip; L.el.setAttribute('transform', `rotate(${L.r + (flip ? 180 : 0)} ${L.x} ${L.y})`); }
   }
   // Moon marks: under the number while the day numbers show; without them, larger in the middle of the day ring.
   const nums = pxDay > 10, dr = nums ? Math.min(11, Math.max(6.5, pxDay * .27)) / st.k : Math.min(21, 6.5 / st.k), mr = nums ? 894 : 876;
-  if (Math.abs(dr - dotR) > dotR * .04 || mr !== moonAt) {
+  if (sq) for (const d of dots) d.setAttribute('transform', `${upright(+d.dataset.a, mr)} scale(${(dr / 10).toFixed(3)})`);
+  else if (Math.abs(dr - dotR) > dotR * .04 || mr !== moonAt) {
     dotR = dr; moonAt = mr;
     for (const d of dots) { const a = +d.dataset.a, [x, y] = dir(a).map(v => f1(v * mr)); d.setAttribute('transform', `translate(${x} ${y}) rotate(${f1(a)}) scale(${(dr / 10).toFixed(3)})`); }
   }
@@ -618,11 +652,12 @@ function render() {
 //    edge hugs the wheel's rim from above without touching it.
 //  - split: when there is room for the header above the wheel and a useful circle inside it (Season
 //    zoom), the header fills the top like the cap and only the day list sits inside the wheel.
+const HEAD_HW = 129;   // half the width of the header's widest line inside the wheel
 let panelShape = '', panelArc = null, panelCap = null, panelSplit = null;
 function shapePanel(cx, cy) {
-  const p = $('panel');
-  if (isWide()) { if (panelShape) { p.removeAttribute('style'); p.classList.remove('oblong', 'split'); panelShape = ''; panelArc = panelCap = panelSplit = null; panelFade(); } return; }
-  const W = view.W, H = view.H, safe = $('safe').getBoundingClientRect().height;
+  const p = $('panel'), strip = on => document.documentElement.classList.toggle('paneltop', on);   // colours the strip behind the phone's clock
+  if (isWide()) { strip(false); if (panelShape) { p.removeAttribute('style'); p.classList.remove('oblong', 'split'); panelShape = ''; panelArc = panelCap = panelSplit = null; panelFade(); } return; }
+  const W = view.W, H = view.H;
   const rimR = R.rim * st.k, gap = 10;
   let r = 0;
   panelArc = panelCap = panelSplit = null;
@@ -656,23 +691,31 @@ function shapePanel(cx, cy) {
   } else if (r) {
     panelArc = { cx, cy, r };
     // where the header fits inside the circle: the circle's chord must be as wide as the header.
-    // Its middle hx is above the wheel's middle, or as near as the widest line (hw each side) allows.
-    const hw = Math.min(r - 12, 145), hx = Math.min(W - 18 - hw, Math.max(18 + hw, cx)), off = Math.abs(hx - cx);
+    // Its middle hx is where it can start highest: each line (how far down it is, half its width)
+    // has to clear the arch, which is tighter on the squeezed side.
     const dip = x => r - Math.sqrt(Math.max(0, r * r - x * x)), top0 = cy - r;   // x = distance from the wheel's middle
     // oblong: when the arch is tight, the header goes on two lines that fill it ("Week n" alone at
     // the top, then month, season and year), if that lets it start clearly higher
-    const one = Math.max(safe + 10, top0 + dip(Math.abs(W / 2 - cx) + Math.min(W - 36, 340) / 2) + 6);
-    const two = Math.max(safe + 10, top0 + dip(off + 56) + 4, top0 + dip(off + hw) + 6 - 27);
-    oblong = one - two > 24;
+    const one = Math.max(headTop, top0 + dip(Math.abs(W / 2 - cx) + Math.min(W - 36, 340) / 2) + 6);
+    const [sl, sr] = set.dir < 0 ? [1, st.s] : [st.s, 1];
+    Object.assign(panelArc, { sl, sr });
+    let two = Infinity, hx = W / 2;
+    for (let x = 12 + HEAD_HW; x <= Math.max(W - 12 - HEAD_HW, 12 + HEAD_HW); x += 2) {
+      const at = Math.max(headTop, ...[[2, 46], [29, 116], [58, 122], [80, HEAD_HW]].map(([y, w]) => top0 + dip(Math.min(r, Math.max((cx - x + w) / sl, (x + w - cx) / sr))) + 7 - y));
+      if (at < two - .5 || (at < two + .5 && Math.abs(x - cx) < Math.abs(hx - cx))) { two = at; hx = x; }
+    }
+    panelArc.head = hx + HEAD_HW;
+    oblong = one - two > 24 || st.s < 1;
     const ptop = oblong ? two : one;
     const padL = Math.max(18, cx - r + 12), padR = Math.max(18, W - cx - r + 12);
     p.style.setProperty('--hdx', (oblong ? hx - (padL + W - padR) / 2 : 0).toFixed(1) + 'px');
-    key = `bowl ${Math.round(cy + r)} ${Math.round(r)} ${Math.round(cx)} ${Math.round(ptop)}${oblong ? ' o' : ''}`;
-    css = { height: (cy + r) + 'px', maxHeight: 'none', clipPath: `circle(${r.toFixed(1)}px at ${cx.toFixed(1)}px ${cy.toFixed(1)}px)`, padding: `${ptop.toFixed(0)}px ${padR.toFixed(0)}px 0 ${padL.toFixed(0)}px` };
+    key = `bowl ${Math.round(cy + r)} ${Math.round(r)} ${Math.round(cx)} ${Math.round(ptop)} ${st.s.toFixed(2)}${oblong ? ' o' : ''}`;
+    css = { height: (cy + r) + 'px', maxHeight: 'none', clipPath: st.s < 1 ? `path('M${f1(cx)} ${f1(cy - r)}A${f1(r * sr)} ${f1(r)} 0 0 1 ${f1(cx)} ${f1(cy + r)}A${f1(r * sl)} ${f1(r)} 0 0 1 ${f1(cx)} ${f1(cy - r)}Z')` : `circle(${r.toFixed(1)}px at ${cx.toFixed(1)}px ${cy.toFixed(1)}px)`, padding: `${ptop.toFixed(0)}px ${padR.toFixed(0)}px 0 ${padL.toFixed(0)}px` };
   } else {
     key = 'card';
     css = { height: '', maxHeight: '', clipPath: '', padding: '' };
   }
+  strip(!oblong);
   if (key !== panelShape) {
     Object.assign(p.style, css); p.classList.toggle('oblong', oblong); p.classList.toggle('split', !!panelSplit);
     panelShape = key; if (pBase !== null) paintPanel(); else panelFade();
@@ -728,13 +771,13 @@ function placeAdd(cy) {
   b.style.top = Math.max(min, 2 * cy - low - b.offsetHeight).toFixed(1) + 'px';
   if ($('panel').classList.contains('beside') !== beside) { $('panel').classList.toggle('beside', beside); hubKey = ''; }   // the sun and tide lines leave room for it
 }
-function animateTo(k, th, dx, ms = 380) {
+function animateTo(k, th, dx, s, y, ms = 380) {
   stop();
-  const k0 = st.k, th0 = st.th, dx0 = st.dx, t0 = performance.now();
+  const k0 = st.k, th0 = st.th, dx0 = st.dx, s0 = st.s, y0 = st.y, t0 = performance.now();
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) ms = 1;
   const step = now => {
     const p = Math.max(0, Math.min(1, (now - t0) / ms)), e = 1 - Math.pow(1 - p, 3);   // rAF time can be before t0
-    st.k = k0 * Math.pow(k / k0, e); st.th = th0 + (th - th0) * e; st.dx = dx0 + (dx - dx0) * e;
+    st.k = k0 * Math.pow(k / k0, e); st.th = th0 + (th - th0) * e; st.dx = dx0 + (dx - dx0) * e; st.s = s0 + (s - s0) * e; st.y = y0 + (y - y0) * e;
     render();
     anim = p < 1 ? requestAnimationFrame(step) : null;
   };
@@ -746,7 +789,7 @@ function goTo(lv, dn, ms) {
   let T = snapTurn(lv, dn), th = thOf(T);
   // long jumps: start one quarter turn away so the spin stays short
   if (Math.abs(th - st.th) > 400) { st.th = th + Math.sign(st.th - th) * 90; built = null; }
-  animateTo(kOf(lv), th, dxOf(lv), ms);
+  animateTo(kOf(lv), th, dxOf(lv), sOf(lv), yOf(lv), ms);
 }
 const step = n => { scrolled(); goTo(level, selDn + n, 220); };
 function zoomStep(n) { const i = Math.max(0, Math.min(LEVELS.length - 1, LEVELS.indexOf(level) + n)); if (LEVELS[i] !== level) goTo(LEVELS[i], selDn, 1); }
@@ -806,7 +849,7 @@ function pivot() {
 // the day list in the panel moves one row per day: scrolling it turns the wheel by that many days
 const rowPx = () => Math.max(36, ($('panel').querySelector('.day.cur') || {}).offsetHeight || 48);
 const turnDays = days => { st.th -= days * set.dir * 360 / 365.25; };
-const fingerAng = (x, y, p) => Math.atan2(-(x - p[0]), y - p[1]) * 180 / Math.PI;
+const fingerAng = (x, y, p) => Math.atan2(-(x - p[0]) / (onSq(x - p[0]) ? st.s : 1), y - p[1]) * 180 / Math.PI;
 function onMove(e) {
   if (pts.has(e.pointerId)) pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (!g) return;
@@ -1641,24 +1684,37 @@ function panelDay(d, row, dn, multiSet, lanes) {
 }
 function panelBar(x, from, to) {
   const name = esc(x.ev.title || '(no title)');
-  return `<div class="bar" role="button" data-ev="${evKey(x.ev)}" title="${name}" aria-label="${name}" style="grid-row:${Math.max(x.d0, from) - from + 1}/${Math.min(x.d1, to) - from + 2};--lane:${x.lane};--c:${esc(x.ev.color || 'var(--accent)')}"><b>${name}</b></div>`;
+  return `<div class="bar" role="button" data-ev="${evKey(x.ev)}" title="${name}" aria-label="${name}" data-d0="${Math.max(x.d0, from)}" data-d1="${Math.min(x.d1, to)}" data-lane="${x.lane}" style="--lane:${x.lane};--c:${esc(x.ev.color || 'var(--accent)')}"><b>${name}</b></div>`;
 }
+// The bars lie in a layer of their own over the day list and move with it, so the outer one can run on
+// upward beside the header where there is room (panelArc.ext); the others end at the top of the list.
 // The name stays in view while its bar scrolls past: it starts at the top of the part of the bar you
 // can see, and leaves only with the bar's end.
 let pBars = [];
 function measureBars() {
-  const L = $('panel').querySelector('.dlist'), b = L.getBoundingClientRect();
-  pBars = [...L.querySelectorAll('.bar')].map(el => {
-    const name = el.firstElementChild, x = b.left + el.offsetLeft + el.offsetWidth / 2;
-    let top = b.top + 10;
-    if (panelArc) { const { cx, cy, r } = panelArc; top = Math.max(top, cy - Math.sqrt(Math.max(0, (r - 22) ** 2 - (x - cx) ** 2))); }
+  const p = $('panel'), L = p.querySelector('.dlist'), B = p.querySelector('.bars'), b = L.getBoundingClientRect(), up = b.top - B.getBoundingClientRect().top;
+  const row = d => L.querySelector(`[data-day="${d}"]`);
+  const els = [...B.querySelectorAll('.bar')], at = els.map(el => { const u = row(el.dataset.d0), v = row(el.dataset.d1); return [u.offsetTop + 3, v.offsetTop + v.offsetHeight - 5]; });
+  els.forEach((el, i) => { el.style.top = at[i][0] + up + 'px'; el.style.height = at[i][1] - at[i][0] + 'px'; });
+  pBars = els.map((el, i) => {
+    const name = el.firstElementChild, ext = !!(panelArc && panelArc.ext) && el.dataset.lane === '0';
+    let top = ext ? -Infinity : 10;                              // from the top of the list
+    if (panelArc) { const { cx, cy, r, sr = 1 } = panelArc, x = (B.getBoundingClientRect().left + el.offsetLeft + 20 - cx) / sr; top = Math.max(top, cy - b.top - Math.sqrt(Math.max(0, (r - 16) ** 2 - x * x))); }
     name.classList.toggle('cut', name.scrollHeight > name.clientHeight + 1);
-    return { name, at: el.offsetTop - (top - b.top), max: el.clientHeight - name.offsetHeight - 10 };
+    return { el, name, ext, y: at[i][0], top, max: el.clientHeight - name.offsetHeight - 10, m: '' };
   });
-  placeNames();
+  placeBars();
 }
-function placeNames() {
-  for (const x of pBars) x.name.style.transform = `translateY(${Math.max(10, Math.min(x.max, pPos - x.at + 10)).toFixed(1)}px)`;
+function placeBars() {
+  const B = $('panel').querySelector('.bars-in');
+  if (B) B.style.transform = `translate3d(0,${-pPos.toFixed(1)}px,0)`;
+  for (const x of pBars) {
+    x.name.style.transform = `translateY(${Math.max(10, Math.min(x.max, pPos + x.top - x.y)).toFixed(1)}px)`;
+    const y = pPos - x.y, m = x.ext || y < -1 ? '' : y.toFixed(1);   // how far the top of the list cuts into the bar
+    if (m === x.m) continue;
+    x.m = m; x.el.style.clipPath = m && `inset(${m}px 0 0 0)`;
+    for (const k of ['maskImage', 'webkitMaskImage']) x.el.style[k] = m && `linear-gradient(#0000 ${m}px,#000 ${+m + 16}px)`;
+  }
 }
 function fitLine(el, max, min) {      // one line, never wrapping: shrink the type until it fits
   let f = max; el.style.fontSize = f + 'px';
@@ -1672,14 +1728,14 @@ function glide() {
   if (Math.abs(d) < .4 || matchMedia('(prefers-reduced-motion: reduce)').matches) { pPos = pTarget; pAnim = null; }
   else { pPos += d * .2; pAnim = requestAnimationFrame(glide); }
   inner.style.transform = `translate3d(0,${-pPos.toFixed(1)}px,0)`;
-  placeNames();
+  placeBars();
 }
 function paintPanel() {
   const p = $('panel');
   const dn = selDn;
   const s = sunOn(dn), mo = moonOn(dn), w = weekNo(dn), se = seasonAt(turnOf(dn) + .5 / 365);
   const off = utcOffsetH(dn), off0 = utcOffsetH(dn - 1);
-  if (!p.querySelector('.pin')) { p.innerHTML = '<div class="pin"><h2></h2><p class="sub"></p><p class="sub tide"></p><div class="dlist"><div class="dl-in"></div></div></div>'; pBase = null; }
+  if (!p.querySelector('.pin')) { p.innerHTML = '<div class="pin"><h2></h2><p class="sub"></p><p class="sub tide"></p><div class="dlist"><div class="dl-in"></div></div><div class="bars"><div class="bars-in"></div></div></div>'; pBase = null; }
   // title rows: always one line each
   const h2 = p.querySelector('h2'), sub = p.querySelector('.sub');
   // fixed columns, so the parts never move as the date changes; year on the right. The type size is
@@ -1693,7 +1749,8 @@ function paintPanel() {
   sub.innerHTML = `☀ ${hhmm(s.rise)}–${hhmm(s.set)} · ${Math.floor(len / 60)} h ${String(len % 60).padStart(2, '0')} · ${moonIcon(mo)} ${mo.ev ? `${PHASE_AT[mo.ev.q]} ${hhmm(mo.ev.ms)}` : `${mo.illum}%`}${off !== off0 ? ` · ${off > off0 ? 'Clocks go forward' : 'Clocks go back'}` : ''}`;
   const tl = tideLine(dn), te = p.querySelector('.tide');
   te.innerHTML = tl; te.title = place().tide ? 'Official prediction, Instituto Hidrográfico: ' + TIDE_STATION[place().tide] : ''; te.hidden = !tl;
-  fitLine(sub, 15, 11); fitLine(te, 15, 11);
+  const fs = p.classList.contains('oblong') ? 14 : 15;
+  fitLine(sub, fs, 11); fitLine(te, fs, 11);
   // the day list
   const L = p.querySelector('.dlist'), inner = L.querySelector('.dl-in'), sk = JSON.stringify(set) + todayDn() + barMax();
   let fresh = false;
@@ -1703,8 +1760,8 @@ function paintPanel() {
     pBase = dn; pEv = events; pSet = sk;
     const from = dn - PANEL_SPAN, to = dn + PANEL_SPAN, multiSet = new Set(spans.map(x => x.ev)), lanes = barLanes().filter(x => x.d1 >= from && x.d0 <= to);
     let h = ''; for (let d = from; d <= to; d++) h += panelDay(d, d - from + 1, dn, multiSet, lanes);
-    for (const x of lanes) if (x.lane < barMax()) h += panelBar(x, from, to);
     inner.innerHTML = h;
+    p.querySelector('.bars-in').innerHTML = lanes.filter(x => x.lane < barMax()).map(x => panelBar(x, from, to)).join('');
     const back = keepOff !== null && inner.querySelector(`[data-day="${prevPanelDn}"]`);
     if (back) pPos = back.offsetTop - keepOff;                      // same picture as before, then glide
     else fresh = true;
@@ -1724,34 +1781,59 @@ function paintPanel() {
 }
 // The list fades out at the very bottom of what you can see: along the curve on the phone.
 function panelFade() {
-  const L = $('panel').querySelector('.dlist');
+  const p = $('panel'), L = p.querySelector('.dlist');
   if (!L) return;
-  let m = '', bi = 0;
+  const B = p.querySelector('.bars'), oblong = p.classList.contains('oblong'), px = v => v.toFixed(1) + 'px';
+  let bi = 0;
   // oblong: the day rows end before the fade at the curve, measured at the selected day's height
   let ml = '', mr = '';
-  if (panelArc && $('panel').classList.contains('oblong')) {
-    const { cx, cy, r } = panelArc, q = L.parentElement.getBoundingClientRect(), top = L.getBoundingClientRect().top;
+  if (panelArc && oblong) {
+    const { cx, cy, r, sl, sr } = panelArc, q = L.parentElement.getBoundingClientRect(), top = L.getBoundingClientRect().top;
     const dy = Math.min(r * .62, Math.abs((top + cy + r) / 2 - cy) + 22), half = Math.sqrt((r - 34) ** 2 - dy * dy);
-    ml = Math.max(0, cx - half - q.left).toFixed(0) + 'px'; mr = Math.max(0, q.right - cx - half).toFixed(0) + 'px';
+    ml = Math.max(0, cx - half * sl - q.left).toFixed(0) + 'px'; mr = Math.max(0, q.right - cx - half * sr).toFixed(0) + 'px';
   }
   if (L.style.marginLeft !== ml) L.style.marginLeft = ml;
   if (L.style.marginRight !== mr) L.style.marginRight = mr;
+  const b = L.getBoundingClientRect(), pb = p.getBoundingClientRect(), box = { left: b.left, top: b.top, width: b.width, bottom: b.bottom };
   if (panelArc) {
-    const b = L.getBoundingClientRect(), { cx, cy, r } = panelArc, inWheel = panelSplit || $('panel').classList.contains('oblong'), fade = inWheel ? 10 : 34;
+    const { cx, cy, r, sr = 1, head } = panelArc;
     // the bars stand far enough in that the curve doesn't cut them beside the selected day; in the small
-    // circles further still, where the circle is taller, so more of each bar shows
-    const dy = Math.min(r * .62, Math.abs((Math.max(b.top, cy - r) + cy + r) / 2 - cy) + 44);
-    bi = Math.max(0, Math.round(b.right - cx - Math.sqrt((r - (panelSplit ? 22 : 34)) ** 2 - dy * dy)) + (panelSplit ? 24 : inWheel ? 16 : 0));
-    m = `linear-gradient(#0000, #000 16px), radial-gradient(circle ${r.toFixed(1)}px at ${(cx - b.left).toFixed(1)}px ${(cy - b.top).toFixed(1)}px, #000 ${(r - fade).toFixed(1)}px, #0000 ${(r - (inWheel ? 1 : 4)).toFixed(1)}px)`;
-  } else if (panelCap) {
-    const b = L.getBoundingClientRect(), { cx, cy, r } = panelCap;
-    m = `linear-gradient(#0000, #000 16px), radial-gradient(circle ${(r + 40).toFixed(1)}px at ${(cx - b.left).toFixed(1)}px ${(cy - b.top).toFixed(1)}px, #0000 ${r.toFixed(1)}px, #000 ${(r + 34).toFixed(1)}px)`;
+    // circle at Season zoom further still, where the circle is taller, so more of each bar shows
+    const dy = Math.min(r * .62, Math.abs((Math.max(b.top, cy - r) + cy + r) / 2 - cy) + 44), reach = rr => cx + sr * Math.sqrt(Math.max(0, (r - rr) ** 2 - dy * dy));
+    bi = Math.max(0, Math.round(b.right - reach(panelSplit ? 22 : 34)) + (panelSplit ? 24 : 0));
+    if (oblong) {
+      // beside the header, when a bar fits between it and the curve: then the outer bar runs up there
+      const right = head + 5 + 26;
+      panelArc.ext = right <= Math.min(view.W - 6, cx + sr * Math.sqrt(Math.max(0, (r - 10) ** 2 - (cy - b.top) ** 2)));
+      if (panelArc.ext) bi = Math.round(b.right - right);
+      if (panelArc.ext) box.top = cy - r;
+    }
   }
-  L.style.setProperty('--bi', bi + 'px');
-  if (L.dataset.mask === m) return;
-  L.dataset.mask = m;
-  for (const k of ['maskImage', 'webkitMaskImage']) L.style[k] = m;
-  L.style.maskComposite = m ? 'intersect' : ''; L.style.webkitMaskComposite = m ? 'source-in' : '';
+  L.parentElement.style.setProperty('--bi', bi + 'px');
+  const place = `left:${px(box.left - pb.left)};top:${px(box.top - pb.top)};width:${px(box.width + 40)};height:${px(box.bottom - box.top)}`;   // 40 px spare on the right
+  if (B.dataset.place !== place) { B.dataset.place = place; B.style.cssText += ';' + place; }
+  fadeAt(L, b, true); fadeAt(B, box, false);
+}
+// the fade of the list or the bars along the curve; the list also fades at its top
+function fadeAt(el, b, top) {
+  const px = v => v.toFixed(1) + 'px', at = [];          // layers: [image, position, size, how it joins the ones below]
+  if (top && (panelArc || panelCap)) at.push(['linear-gradient(#0000, #000 16px)', '0 0', '100% 100%', 'intersect']);
+  if (panelArc) {
+    const { cx, cy, r, sl = 1, sr = 1 } = panelArc, inWheel = panelSplit || $('panel').classList.contains('oblong'), x = cx - b.left, y = cy - b.top;
+    const g = (sx, gx) => `radial-gradient(${px(r * sx)} ${px(r)} at ${px(gx)} ${px(y)}, #000 ${((r - (inWheel ? 10 : 34)) / r * 100).toFixed(2)}%, #0000 ${((r - (inWheel ? 1 : 4)) / r * 100).toFixed(2)}%)`;
+    if (sl === sr) at.push([g(1, x), '0 0', '100% 100%', 'add']);
+    else at.push([g(sl, x), '0 0', `${px(x + .5)} 100%`, 'add'], [g(sr, 0), `${px(x)} 0`, '1000px 100%', 'add']);
+  } else if (panelCap) {
+    const { cx, cy, r } = panelCap;
+    at.push([`radial-gradient(circle ${px(r + 40)} at ${px(cx - b.left)} ${px(cy - b.top)}, #0000 ${px(r)}, #000 ${px(r + 34)})`, '0 0', '100% 100%', 'add']);
+  }
+  const key = JSON.stringify(at);
+  if (el.dataset.mask === key) return;
+  el.dataset.mask = key;
+  const col = i => at.map(l => l[i]).join(',');
+  for (const k of ['mask', 'webkitMask']) { el.style[k + 'Image'] = col(0); el.style[k + 'Position'] = col(1); el.style[k + 'Size'] = col(2); el.style[k + 'Repeat'] = at.length ? 'no-repeat' : ''; }
+  el.style.webkitMaskComposite = at.map(l => l[3] === 'add' ? 'source-over' : 'source-in').join(',');
+  el.style.maskComposite = col(3);
 }
 let prevPanelDn = null;
 
@@ -1851,7 +1933,7 @@ function start() {
   const q = new URLSearchParams(location.search);        // links from Claude: /?date=2027-03-14&zoom=season
   if (/^\d{4}-\d{2}-\d{2}$/.test(q.get('date') || '') && !Number.isNaN(Date.parse(q.get('date')))) selDn = Math.round(Date.parse(q.get('date')) / DAY);
   if (LEVELS.includes(q.get('zoom'))) level = q.get('zoom');
-  st.k = kOf(level); st.dx = dxOf(level); st.th = thOf(snapTurn(level, selDn));
+  st.k = kOf(level); st.dx = dxOf(level); st.s = sOf(level); st.y = yOf(level); st.th = thOf(snapTurn(level, selDn));
   render(); scheduleSync();
   if (location.search.includes('signedin')) history.replaceState(null, '', location.pathname);
   loadAccount().then(() => syncEvents(true));
