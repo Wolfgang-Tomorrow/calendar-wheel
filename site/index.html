@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#fbfbf9">
+<meta name="theme-color" content="#f9faf5">
 <title>Calendar Wheel</title>
 <meta name="description" content="The year as a dial you turn: a circular calendar with your own events, sun, moon and tides.">
 <meta property="og:type" content="website">
@@ -35,7 +35,7 @@
    PICTURE the wheel fills the screen, its rim resting just above the bottom edge
    COLOUR white paper, graphite hairlines, one signal red; same idea at night
    TYPE   Jost throughout; four sizes */
-:root{--bg:#f3f2ee;--ink:#1e2227;--soft:#6a7079;--faint:#9aa0a8;--accent:#d33a26;--panel:rgba(255,255,255,.94);--line:rgba(30,34,39,.14);--wk:rgba(30,34,39,.055);--hol:rgba(211,58,38,.15);--us:#2c69ad;--usfill:rgba(44,105,173,.15);--mseg:rgba(30,34,39,.03)}
+:root{--bg:#f9faf5;--ink:#1e2227;--soft:#6a7079;--faint:#9aa0a8;--accent:#d33a26;--panel:rgba(255,255,255,.94);--line:rgba(30,34,39,.14);--wk:rgba(30,34,39,.055);--hol:rgba(211,58,38,.15);--us:#2c69ad;--usfill:rgba(44,105,173,.15);--mseg:rgba(30,34,39,.03)}
 :root[data-mode=dark]{--bg:#131518;--ink:#e6e9ee;--soft:#a3abb6;--faint:#6f7782;--accent:#ff6a52;--panel:rgba(30,33,38,.95);--line:rgba(230,233,238,.14);--wk:rgba(230,233,238,.06);--hol:rgba(255,106,82,.2);--us:#86b8ee;--usfill:rgba(134,184,238,.2);--mseg:rgba(230,233,238,.035)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.4 'Jost',system-ui,sans-serif}
@@ -96,6 +96,7 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #top.show{opacity:1}
 .round{position:absolute;z-index:4;width:50px;height:50px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--ink);display:grid;place-items:center;padding:0;box-shadow:0 2px 10px rgba(0,0,0,.08);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .round svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+#gear svg{width:26px;height:26px;stroke-width:1.5}
 .round:focus-visible,#panel button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 #settings :focus-visible{outline:2px solid var(--ok);outline-offset:2px}
 #gear{bottom:max(6px,calc(env(safe-area-inset-bottom) - 16px));right:14px;z-index:6}
@@ -250,7 +251,9 @@ body.wide #hint{border-radius:18px;padding:9px 14px}
 :root[data-mode=dark] #panel{background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,0) 40%),var(--glass-thick)}
 #panel .day{border-radius:14px}
 #panel .day.cur{background:rgba(255,255,255,.35);box-shadow:inset 0 1px 0 var(--glass-hi)}
-#panel.solid,:root[data-mode=dark] #panel.solid{background:var(--strip);-webkit-backdrop-filter:none;backdrop-filter:none}
+/* the phone: one plain background, so no edge shows between the panel and the wheel, and the strip iOS paints
+   behind the clock (in the page's background colour) matches at every zoom. Solid: it covers the rings and the hub */
+body:not(.wide) #panel,:root[data-mode=dark] body:not(.wide) #panel{background:var(--bg);-webkit-backdrop-filter:none;backdrop-filter:none}
 :root[data-mode=dark] #panel .day.cur{background:rgba(255,255,255,.05)}
 #panel .dh .tag{border-radius:999px;padding:1px 8px}
 body.wide #panel{top:12px;right:12px;bottom:12px;border-radius:28px;box-shadow:var(--glass-shadow),inset 0 0 0 .6px var(--glass-hi),inset 0 1.2px 1px var(--glass-hi)}
@@ -384,10 +387,8 @@ body:has(#addsheet:not(.hidden)) #evsheet{opacity:0;pointer-events:none}
 /* Cancel on the left, a third of the width; the action on the right */
 #addsheet .acts .x:not(:only-child){flex:1 1 0;min-width:0;padding:0 6px}#addsheet .acts .go{flex:2 1 0}
 #confirm .acts.two{grid-template-columns:1fr 2fr}
-/* the iPhone Home Screen app: iOS paints the strip behind the clock in the page's own background colour (never seen
-   elsewhere: #stage covers it), so where the panel reaches the top edge that colour is the panel's */
+/* the solid title bar of the settings sheet */
 :root{--strip:#f9faf5}:root[data-mode=dark]{--strip:#24272b}
-:root.paneltop:not(:has(#settings:not(.hidden))),:root.paneltop:not(:has(#settings:not(.hidden))) body{background:var(--strip)}
 
 </style>
 </head>
@@ -414,7 +415,7 @@ body:has(#addsheet:not(.hidden)) #evsheet{opacity:0;pointer-events:none}
 </svg>
 <div id="lens" aria-hidden="true"><svg class="mag" width="56" height="56"><use href="#wheels"/></svg><span class="lw"></span><span class="ln"></span></div>
 <div id="top" aria-live="polite"></div>
-<button id="gear" class="round" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/><circle cx="12" cy="12" r="6.6"/></svg></button>
+<button id="gear" class="round" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.1"/><path d="M12 9.90L12 4M13.82 13.05L18.93 16M10.18 13.05L5.07 16"/><path stroke-width="1.64" stroke-linecap="butt" d="M12 4L12 1.30M14.74 4.48L15.66 1.95M17.14 5.87L18.88 3.80M18.93 8L21.27 6.65M19.88 10.61L22.54 10.14M19.88 13.39L22.54 13.86M18.93 16L21.27 17.35M17.14 18.13L18.88 20.20M14.74 19.52L15.66 22.05M12 20L12 22.70M9.26 19.52L8.34 22.05M6.86 18.13L5.12 20.20M5.07 16L2.73 17.35M4.12 13.39L1.46 13.86M4.12 10.61L1.46 10.14M5.07 8L2.73 6.65M6.86 5.87L5.12 3.80M9.26 4.48L8.34 1.95"/></svg></button>
 <button id="today" class="round" aria-label="Go to today"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.4"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/></svg></button>
 <button id="add" class="round" aria-label="Add event" hidden><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
 <section id="panel" aria-live="polite"></section>
@@ -1236,7 +1237,9 @@ function measure() {
   const sb = $('safe').getBoundingClientRect().height, wide = isWide();
   const dock = wide ? Math.min(420, innerWidth * .32) + 24 : 0;   // the panel is always open
   const W = innerWidth - dock;
-  view = { W, H: innerHeight, ax: W / 2, ay: innerHeight - sb - (wide ? 44 : 34), fw: Math.min(W, innerHeight * 1.3), wide };
+  // iPhones report the space for the home bar only some time after the page opens, so the wheel's place there
+  // doesn't depend on it; the corner buttons' does (see seasonFit and yOf)
+  view = { W, H: innerHeight, ax: W / 2, ay: innerHeight - (wide || CFG.embed ? sb : 0) - (wide ? 44 : 34), fw: Math.min(W, innerHeight * 1.3), wide };
   document.body.classList.toggle('wide', wide);
 }
 function kOf(lv, span) {                 // span: just the days across the screen, without filling the height
@@ -1245,10 +1248,18 @@ function kOf(lv, span) {                 // span: just the days across the scree
   const k = Math.min(view.fw * .96 / (2 * R.rim * Math.sin(rad(a / 2))), 14);
   if (lv === 'day') return Math.min(k, (view.H - 20 - DAY_TOP) / (921 - R.dayIn));   // the days and the first event lane fit the height
   if (lv !== 'season' || view.wide || span) return k;
-  // Season zoom on the phone: as big as fits between the header and the bottom, with the coming
-  // months in view on one side and the day marker and its lens just clear of the corner button
-  const high = view.ay - $('safetop').getBoundingClientRect().height - 20 - HEAD_BIG;
-  return Math.max(k, Math.min(view.W - RIM_GAP - 88, high / 2) / R.rim);
+  return seasonFit(k * R.rim).rim / R.rim;
+}
+// Season zoom on the phone: as big as fits between the header and the bottom, with the coming months in
+// view on one side. The day marker and its lens, the day ring and the first event lane stay clear of the
+// corner button (today, or the gear when dates run clockwise). base: the smallest rim; bottom: where it ends.
+function seasonFit(base) {
+  const b = $('today'), h = b.offsetHeight / 2, by = b.offsetTop + h, bx = b.offsetLeft + h;
+  const top = $('safetop').getBoundingClientRect().height + 20 + HEAD_BIG;
+  const at = rim => { const x = Math.min(view.W / 2, view.W - RIM_GAP - rim) - bx, d = rim * 924 / R.rim + h + 4; return Math.min(view.ay, by - Math.sqrt(Math.max(0, d * d - x * x)) + rim); };
+  let rim = Math.max(base, view.W - RIM_GAP - 88);
+  while (rim > base && at(rim) - 2 * rim < top) rim = Math.max(base, rim - 1);
+  return { rim, bottom: at(rim) };
 }
 const DAY_TOP = 84;                  // px kept free above the day ring on wide screens, for the date and the buttons
 const RIM_GAP = 4, HEAD_BIG = 116;   // px beside the wheel at Season zoom; height of the header above it in large type
@@ -1265,10 +1276,11 @@ function dxOf(lv) {
 // window; the wheel sits lower there, and the outer event lanes run off the bottom instead.
 function yOf(lv) {
   if (view.wide) return Math.max(0, DAY_TOP - (view.ay - (R.rim - R.dayIn) * kOf(lv)));
+  if (lv === 'season') return seasonFit(kOf(lv, true) * R.rim).bottom - view.ay;
   if (lv !== 'twomonths') return 0;
   const b = $('today'), k = kOf(lv), x = view.ax + dxOf(lv) - (set.dir < 0 ? b.offsetLeft + b.offsetWidth / 2 : $('gear').offsetLeft + b.offsetWidth / 2);
   const lane = 924 * k, up = R.rim * k - Math.sqrt(Math.max(0, lane * lane - x * x));   // how far above the wheel's lowest point the lane is there
-  return Math.max(0, Math.min(b.offsetTop + up, view.H - 24) - view.ay);
+  return Math.min(b.offsetTop + up, view.H - 24) - view.ay;
 }
 function relayout(ms = 300) { measure(); hubKey = ''; built = null; goTo(level, selDn, ms); }
 // the cursor always rests on the middle of the selected day, at every zoom level
@@ -1500,20 +1512,21 @@ function render() {
 //  - split: when there is room for the header above the wheel and a useful circle inside it (Season
 //    zoom), the header fills the top like the cap and only the day list sits inside the wheel.
 const HEAD_HW = 129;   // half the width of the header's widest line inside the wheel
+const FADE = 34;                      // px over which the day list fades out towards the ring around it
 let panelShape = '', panelArc = null, panelCap = null, panelSplit = null;
 function shapePanel(cx, cy) {
-  const p = $('panel'), strip = on => document.documentElement.classList.toggle('paneltop', on);   // colours the strip behind the phone's clock
-  if (isWide()) { strip(false); if (panelShape) { p.removeAttribute('style'); p.classList.remove('oblong', 'split', 'solid'); panelShape = ''; panelArc = panelCap = panelSplit = null; panelFade(); } return; }
+  const p = $('panel');
+  if (isWide()) { if (panelShape) { p.removeAttribute('style'); p.classList.remove('oblong', 'split'); panelShape = ''; panelArc = panelCap = panelSplit = null; panelFade(); } return; }
   const W = view.W, H = view.H;
   const rimR = R.rim * st.k, gap = 10;
-  let r = 0, solid = false;
+  let r = 0;
   panelArc = panelCap = panelSplit = null;
-  const inR = R.seasonIn * st.k - 8, headTop = $('safetop').getBoundingClientRect().height + 10, headBot = cy - rimR - gap;
+  const inR = R.seasonIn * st.k - 2, headTop = $('safetop').getBoundingClientRect().height + 10, headBot = cy - rimR - gap;
   if (level !== 'year' && inR > 140 && cy + inR < H - 60 && headBot - headTop >= 100) { r = inR; panelSplit = { big: headBot - headTop >= HEAD_BIG - 1 }; }
   else if (cy + rimR <= H - 4 && cy - rimR - gap > H * .3) panelCap = { cx, cy, r: rimR + gap };
   else for (const ring of [R.seasonIn, R.monthIn, R.dayIn]) {
-    const rr = ring * st.k - 8, bottom = cy + rr;
-    if (rr > 110 && bottom > H * .34 && bottom < H - 120) { r = rr; solid = ring === R.dayIn; break; }
+    const rr = ring * st.k - 2, bottom = cy + rr;
+    if (rr > 110 && bottom > H * .34 && bottom < H - 120) { r = rr; break; }
   }
   let key, css, oblong = false;
   // the area above the wheel, its lower edge hugging the rim
@@ -1530,7 +1543,9 @@ function shapePanel(cx, cy) {
     const circle = `M${(cx - r).toFixed(1)} ${cy.toFixed(1)}a${r.toFixed(1)} ${r.toFixed(1)} 0 1 1 ${(2 * r).toFixed(1)} 0a${r.toFixed(1)} ${r.toFixed(1)} 0 1 1 ${(-2 * r).toFixed(1)} 0Z`;
     key = `split ${Math.round(cy)} ${Math.round(r)} ${Math.round(cx)} ${Math.round(headTop)} ${Math.round(headBot)}`;
     css = { height: (cy + r) + 'px', maxHeight: 'none', clipPath: `path('${path}${circle}')`, padding: `${headTop.toFixed(0)}px 18px 0` };
-    p.style.setProperty('--ltop', (cy - r) + 'px'); p.style.setProperty('--lleft', (cx > r ? cx - r + 26 : 10) + 'px'); p.style.setProperty('--lright', Math.max(0, W - cx - r) + 10 + 'px');
+    p.style.setProperty('--ltop', (cy - r) + 'px'); 
+    const half = Math.sqrt((r - FADE) ** 2 - 44 ** 2);   // the selected day's frame ends where the fade begins
+    p.style.setProperty('--lleft', Math.max(10, cx - half) + 'px'); p.style.setProperty('--lright', Math.max(10, W - cx - half) + 'px');
   } else if (panelCap) {
     const { r: rg } = panelCap, { hp, path } = capPath(rg);
     key = `cap ${Math.round(hp)} ${Math.round(rg)} ${Math.round(cx)}`;
@@ -1562,8 +1577,6 @@ function shapePanel(cx, cy) {
     key = 'card';
     css = { height: '', maxHeight: '', clipPath: '', padding: '' };
   }
-  strip(!oblong);
-  p.classList.toggle('solid', solid);                   // it covers the dark month ring, which would show through the glass as a smear
   if (key !== panelShape) {
     Object.assign(p.style, css); p.classList.toggle('oblong', oblong); p.classList.toggle('split', !!panelSplit);
     panelShape = key; if (pBase !== null) paintPanel(); else panelFade();
@@ -2647,7 +2660,7 @@ function panelFade() {
   let ml = '', mr = '';
   if (panelArc && oblong) {
     const { cx, cy, r, sl, sr } = panelArc, q = L.parentElement.getBoundingClientRect(), top = L.getBoundingClientRect().top;
-    const dy = Math.min(r * .62, Math.abs((top + cy + r) / 2 - cy) + 22), half = Math.sqrt((r - 34) ** 2 - dy * dy);
+    const dy = Math.min(r * .62, Math.abs((top + cy + r) / 2 - cy) + 22), half = Math.sqrt((r - FADE) ** 2 - dy * dy);
     ml = Math.max(0, cx - half * sl - q.left).toFixed(0) + 'px'; mr = Math.max(0, q.right - cx - half * sr).toFixed(0) + 'px';
   }
   if (L.style.marginLeft !== ml) L.style.marginLeft = ml;
@@ -2658,7 +2671,7 @@ function panelFade() {
     // the bars stand far enough in that the curve doesn't cut them beside the selected day; in the small
     // circle at Season zoom further still, where the circle is taller, so more of each bar shows
     const dy = Math.min(r * .62, Math.abs((Math.max(b.top, cy - r) + cy + r) / 2 - cy) + 44), reach = rr => cx + sr * Math.sqrt(Math.max(0, (r - rr) ** 2 - dy * dy));
-    bi = Math.max(0, Math.round(b.right - reach(panelSplit ? 22 : 34)) + (panelSplit ? 24 : 0));
+    bi = Math.max(0, Math.round(b.right - (panelSplit ? reach(28) - 24 : reach(FADE))));
     if (oblong) {
       // beside the header, when a bar fits between it and the curve: then the outer bar runs up there
       const right = head + 5 + 26;
@@ -2677,8 +2690,10 @@ function fadeAt(el, b, top) {
   const px = v => v.toFixed(1) + 'px', at = [];          // layers: [image, position, size, how it joins the ones below]
   if (top && (panelArc || panelCap)) at.push(['linear-gradient(#0000, #000 16px)', '0 0', '100% 100%', 'intersect']);
   if (panelArc) {
-    const { cx, cy, r, sl = 1, sr = 1 } = panelArc, inWheel = panelSplit || $('panel').classList.contains('oblong'), x = cx - b.left, y = cy - b.top;
-    const g = (sx, gx) => `radial-gradient(${px(r * sx)} ${px(r)} at ${px(gx)} ${px(y)}, #000 ${((r - (inWheel ? 10 : 34)) / r * 100).toFixed(2)}%, #0000 ${((r - (inWheel ? 1 : 4)) / r * 100).toFixed(2)}%)`;
+    const { cx, cy, r, sl = 1, sr = 1 } = panelArc, x = cx - b.left, y = cy - b.top;
+    // an eased fade, not a line: words and bars thin out as they go behind the ring (the bars later than the words)
+    const len = top ? FADE : 22, soft = [[0, 1], [.2, .9], [.4, .65], [.6, .35], [.8, .1], [1, 0]].map(([p, o]) => `rgba(0,0,0,${o}) ${((r - len + p * (len - 1)) / r * 100).toFixed(2)}%`).join(',');
+    const g = (sx, gx) => `radial-gradient(${px(r * sx)} ${px(r)} at ${px(gx)} ${px(y)}, ${soft})`;
     if (sl === sr) at.push([g(1, x), '0 0', '100% 100%', 'add']);
     else at.push([g(sl, x), '0 0', `${px(x + .5)} 100%`, 'add'], [g(sr, 0), `${px(x)} 0`, '1000px 100%', 'add']);
   } else if (panelCap) {
@@ -2797,6 +2812,8 @@ function start() {
   loadAccount().then(() => syncEvents(true));
 }
 addEventListener('resize', () => relayout(1));
+// the safe areas can arrive, or change, without a resize: the buttons move, so lay the wheel out again
+{ let first = true; const o = new ResizeObserver(() => { if (first) first = false; else relayout(1); }); o.observe($('safe')); o.observe($('safetop')); }
 let embed = null;
 start();
 if (CFG.embed) embed = startEmbed();
