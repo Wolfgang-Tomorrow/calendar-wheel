@@ -19,6 +19,7 @@ an iPhone or a Mac browser with no install.
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import math
 from datetime import date, datetime, timedelta, timezone
@@ -402,7 +403,9 @@ def build_app(api: str | None) -> str:
     lib = HERE / "functions" / "_lib"
     shared = "\n".join((lib / f).read_text().replace("export function", "function") for f in ("ics.js", "dups.js"))
     js = "\n".join([(app / "astro.js").read_text(), shared, (app / "embed.js").read_text(), (app / "app.js").read_text()])
-    return (page.replace("/*__CSS__*/", (app / "style.css").read_text())
+    png = lambda f: "data:image/png;base64," + base64.b64encode((app / f).read_bytes()).decode()
+    return (page.replace("/*__MOON_NEW__*/", png("moon-new.png")).replace("/*__MOON_FULL__*/", png("moon-full.png"))
+                .replace("/*__CSS__*/", (app / "style.css").read_text())
                 .replace("/*__CFG__*/", "window.WHEEL_CFG=" + json.dumps({"api": api}) + ";")
                 .replace("/*__JS__*/", js))
 

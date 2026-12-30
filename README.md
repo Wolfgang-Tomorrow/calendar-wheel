@@ -132,4 +132,5 @@ Public, no sign-in: `GET /tides?port=21&start=YYYY-MM-DD` (one week of official 
 the build also puts it in the page, which does the expanding on the device.
 
 ## License
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The moon pictures (`app/moon-*.png`) are made by `tools/make_moons.py` from the
+lunar map in [CesiumJS](https://github.com/CesiumGS/cesium) (Apache License 2.0, © CesiumJS Contributors), modified.

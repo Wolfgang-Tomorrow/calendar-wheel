@@ -143,6 +143,9 @@ function phasesBetween(fromDn, toDn) {
   }
   return phaseCache.list.filter(p => p.dn >= fromDn && p.dn < toDn);
 }
+// Moon marks, in a circle of radius 10: the full moon as a grey photo-like disc, the new moon as a thin
+// crescent on a dark disc of sky. The images (#moon0, #moon2) are in index.html; render() places, turns and sizes them.
+const MOON = { 0: '<circle class="sky" r="10"/><use href="#moon0"/>', 2: '<use href="#moon2"/>' };
 const PHASE = ['New moon', 'First quarter', 'Full moon', 'Last quarter'];
 function moonOn(dn) {
   const list = phasesBetween(dn - 40, dn + 40);
@@ -151,8 +154,17 @@ function moonOn(dn) {
   const prev = news.filter(p => p.ms <= noon).pop(), next = news.find(p => p.ms > noon);
   const age = prev && next ? (noon - prev.ms) / (next.ms - prev.ms) : 0;
   const names = ['New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full moon', 'Waning gibbous', 'Last quarter', 'Waning crescent'];
-  return { ev, name: names[Math.round(age * 8) % 8], illum: Math.round((1 - Math.cos(2 * Math.PI * age)) / 2 * 100) };
+  return { ev, age, name: names[Math.round(age * 8) % 8], illum: Math.round((1 - Math.cos(2 * Math.PI * age)) / 2 * 100) };
 }
+// The moon as it looks that day, for the header: the full moon with its dark part shaded. The edge of
+// the light is half an ellipse (a thin crescent is brightened to be seen); the lit side is the right while waxing (seen from the north).
+function moonIcon(mo) {
+  const f = mo.ev ? [0, .5, 1, .5][mo.ev.q] : mo.illum / 100, wax = mo.ev ? mo.ev.q < 2 : mo.age < .5;
+  const name = mo.ev ? PHASE[mo.ev.q] : mo.name, r = 9.9, s = wax ? 0 : 1;   // s: which way round the dark side runs
+  const shade = f >= 1 ? '' : `<path class="shade" d="M0,${-r}A${r},${r} 0 0 ${s} 0,${r}A${f1(Math.abs(1 - 2 * f) * r)},${r} 0 0 ${f < .5 ? s : 1 - s} 0,${-r}Z"/>`;
+  return `<svg class="moon mi" viewBox="-10.5 -10.5 21 21" role="img" aria-label="${name}">${mo.ev && mo.ev.q === 0 ? MOON[0] : `<use href="#moon2"/>${f < .4 ? '<circle class="glow" r="9.8"/>' : ''}${shade}${f < 1 ? '<circle class="edge" r="10"/>' : ''}`}</svg>`;
+}
+const PHASE_AT = ['New at', 'First quarter at', 'Full at', 'Last quarter at'];
 function sunOn(dn) { const p = place(), s = Astro.sun(dn * DAY, p.lat, p.lon); return { rise: s.rise, set: s.set, len: Math.round((s.set - s.rise) / 6e4) }; }
 
 // weeks
@@ -498,8 +510,7 @@ function build() {
   out.push(`<path class="sline" d="${sl.join('')}"/>`);
   // moon
   if (set.moon) for (const p of phasesBetween(from, to)) if (p.q % 2 === 0) {
-    const [x, y] = dir(A(p.dn) + (A(p.dn + 1) - A(p.dn)) / 2).map(v => f1(v * 893));
-    out.push(`<circle class="moon ${p.q ? 'full' : 'new'}" cx="${x}" cy="${y}" r="5"/>`);
+    out.push(`<g class="moon ${p.q ? 'full' : 'new'}" data-a="${f1((A(p.dn) + A(p.dn + 1)) / 2)}">${MOON[p.q]}</g>`);
   }
   out.push(`<g class="dl">${dlab.join('')}</g><g class="bl">${big.join('')}</g>`);
   WIN.innerHTML = out.join('');
@@ -515,7 +526,7 @@ function build() {
 }
 
 const seasonR = new Map();
-let labels = [], dots = [], dotR = 0, lodKey = '', queued = false, hubKey = '';
+let labels = [], dots = [], dotR = 0, moonAt = 0, lodKey = '', queued = false, hubKey = '';
 function render() {
   queued = false;
   build();
@@ -590,8 +601,12 @@ function render() {
     const flip = Math.abs(ndiff(L.r + st.th)) > 90;
     if (flip !== L.f) { L.f = flip; L.el.setAttribute('transform', `rotate(${L.r + (flip ? 180 : 0)} ${L.x} ${L.y})`); }
   }
-  const dr = Math.min(8, 4 / st.k);
-  if (Math.abs(dr - dotR) > dotR * .08) { dotR = dr; for (const d of dots) d.setAttribute('r', (d.classList.contains('moon') ? 1.25 : 1) * dr); }
+  // Moon marks: under the number while the day numbers show; without them, larger in the middle of the day ring.
+  const nums = pxDay > 10, dr = nums ? Math.min(11, Math.max(6.5, pxDay * .27)) / st.k : Math.min(21, 6.5 / st.k), mr = nums ? 894 : 876;
+  if (Math.abs(dr - dotR) > dotR * .04 || mr !== moonAt) {
+    dotR = dr; moonAt = mr;
+    for (const d of dots) { const a = +d.dataset.a, [x, y] = dir(a).map(v => f1(v * mr)); d.setAttribute('transform', `translate(${x} ${y}) rotate(${f1(a)}) scale(${(dr / 10).toFixed(3)})`); }
+  }
   paintHub(cy);
 }
 // Phone: the panel is always open. It starts at the very top edge and its lower edge is always a
@@ -1675,7 +1690,7 @@ function paintPanel() {
   if (h2.dataset.fit !== fitKey) { h2.innerHTML = hd(53, 'September', 'Summer', 2026); fitLine(h2, isWide() || (panelSplit && panelSplit.big) ? 26 : 21, 14); h2.dataset.fit = fitKey; }
   h2.innerHTML = hd(w.n, MONTHS[ymd(dn).m], se.s.name, ymd(dn).y, dn);
   const len = Math.round(s.len);
-  sub.innerHTML = `☀ ${hhmm(s.rise)}–${hhmm(s.set)} · ${Math.floor(len / 60)} h ${String(len % 60).padStart(2, '0')} · ${mo.ev ? `${PHASE[mo.ev.q]} ${hhmm(mo.ev.ms)}` : `Moon ${mo.illum}%`}${off !== off0 ? ` · ${off > off0 ? 'Clocks go forward' : 'Clocks go back'}` : ''}`;
+  sub.innerHTML = `☀ ${hhmm(s.rise)}–${hhmm(s.set)} · ${Math.floor(len / 60)} h ${String(len % 60).padStart(2, '0')} · ${moonIcon(mo)} ${mo.ev ? `${PHASE_AT[mo.ev.q]} ${hhmm(mo.ev.ms)}` : `${mo.illum}%`}${off !== off0 ? ` · ${off > off0 ? 'Clocks go forward' : 'Clocks go back'}` : ''}`;
   const tl = tideLine(dn), te = p.querySelector('.tide');
   te.innerHTML = tl; te.title = place().tide ? 'Official prediction, Instituto Hidrográfico: ' + TIDE_STATION[place().tide] : ''; te.hidden = !tl;
   fitLine(sub, 15, 11); fitLine(te, 15, 11);
