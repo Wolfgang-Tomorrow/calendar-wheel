@@ -143,6 +143,9 @@ function phasesBetween(fromDn, toDn) {
   }
   return phaseCache.list.filter(p => p.dn >= fromDn && p.dn < toDn);
 }
+// Moon marks, in a circle of radius 10: the full moon as a grey photo-like disc, the new moon as a thin
+// crescent on a dark disc of sky. The images (#moon0, #moon2) are in index.html; render() places, turns and sizes them.
+const MOON = { 0: '<circle class="sky" r="10"/><use href="#moon0"/>', 2: '<use href="#moon2"/>' };
 const PHASE = ['New moon', 'First quarter', 'Full moon', 'Last quarter'];
 function moonOn(dn) {
   const list = phasesBetween(dn - 40, dn + 40);
@@ -151,8 +154,17 @@ function moonOn(dn) {
   const prev = news.filter(p => p.ms <= noon).pop(), next = news.find(p => p.ms > noon);
   const age = prev && next ? (noon - prev.ms) / (next.ms - prev.ms) : 0;
   const names = ['New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full moon', 'Waning gibbous', 'Last quarter', 'Waning crescent'];
-  return { ev, name: names[Math.round(age * 8) % 8], illum: Math.round((1 - Math.cos(2 * Math.PI * age)) / 2 * 100) };
+  return { ev, age, name: names[Math.round(age * 8) % 8], illum: Math.round((1 - Math.cos(2 * Math.PI * age)) / 2 * 100) };
 }
+// The moon as it looks that day, for the header: the full moon with its dark part shaded. The edge of
+// the light is half an ellipse (a thin crescent is brightened to be seen); the lit side is the right while waxing (seen from the north).
+function moonIcon(mo) {
+  const f = mo.ev ? [0, .5, 1, .5][mo.ev.q] : mo.illum / 100, wax = mo.ev ? mo.ev.q < 2 : mo.age < .5;
+  const name = mo.ev ? PHASE[mo.ev.q] : mo.name, r = 9.9, s = wax ? 0 : 1;   // s: which way round the dark side runs
+  const shade = f >= 1 ? '' : `<path class="shade" d="M0,${-r}A${r},${r} 0 0 ${s} 0,${r}A${f1(Math.abs(1 - 2 * f) * r)},${r} 0 0 ${f < .5 ? s : 1 - s} 0,${-r}Z"/>`;
+  return `<svg class="moon mi" viewBox="-10.5 -10.5 21 21" role="img" aria-label="${name}">${mo.ev && mo.ev.q === 0 ? MOON[0] : `<use href="#moon2"/>${f < .4 ? '<circle class="glow" r="9.8"/>' : ''}${shade}${f < 1 ? '<circle class="edge" r="10"/>' : ''}`}</svg>`;
+}
+const PHASE_AT = ['New at', 'First quarter at', 'Full at', 'Last quarter at'];
 function sunOn(dn) { const p = place(), s = Astro.sun(dn * DAY, p.lat, p.lon); return { rise: s.rise, set: s.set, len: Math.round((s.set - s.rise) / 6e4) }; }
 
 // weeks
@@ -373,17 +385,23 @@ function measure() {
   view = { W, H: innerHeight, ax: W / 2, ay: innerHeight - sb - (wide ? 44 : 34), fw: Math.min(W, innerHeight * 1.3), wide };
   document.body.classList.toggle('wide', wide);
 }
-function kOf(lv) {
+function kOf(lv, span) {                 // span: just the days across the screen, without filling the height
   if (lv === 'year') return Math.min(view.W - 16, (view.ay - 76) * 1.03) / 2030;
   const a = SPAN_DAYS[lv] / 365.25 * 360;
-  return Math.min(view.fw * .96 / (2 * R.rim * Math.sin(rad(a / 2))), 14);
+  const k = Math.min(view.fw * .96 / (2 * R.rim * Math.sin(rad(a / 2))), 14);
+  if (lv !== 'season' || view.wide || span) return k;
+  // Season zoom on the phone: as big as fits between the header and the bottom, with the coming
+  // months in view on one side and the day marker and its lens just clear of the corner button
+  const high = view.ay - $('safetop').getBoundingClientRect().height - 20 - HEAD_BIG;
+  return Math.max(k, Math.min(view.W - RIM_GAP - 88, high / 2) / R.rim);
 }
+const RIM_GAP = 4, HEAD_BIG = 116;   // px beside the wheel at Season zoom; height of the header above it in large type
 // Season zoom on the phone: the wheel is wider than the screen, so it moves over until the side with
 // the coming months is all in view and the past months run off the other edge. Two months zoom: the
-// wheel is too big for that, so its middle and the day marker stand where they do at Season zoom.
+// wheel is too big for that; it moves over as far as the header inside it still fits under the arch.
 function dxOf(lv) {
   if ((lv !== 'season' && lv !== 'twomonths') || view.wide) return 0;
-  return set.dir * Math.max(0, kOf('season') * R.rim + 8 - view.W / 2);
+  return set.dir * Math.max(0, kOf('season', lv === 'twomonths') * R.rim + (lv === 'season' ? RIM_GAP : 8) - view.W / 2);
 }
 function relayout(ms = 300) { measure(); hubKey = ''; built = null; goTo(level, selDn, ms); }
 // the cursor always rests on the middle of the selected day, at every zoom level
@@ -492,8 +510,7 @@ function build() {
   out.push(`<path class="sline" d="${sl.join('')}"/>`);
   // moon
   if (set.moon) for (const p of phasesBetween(from, to)) if (p.q % 2 === 0) {
-    const [x, y] = dir(A(p.dn) + (A(p.dn + 1) - A(p.dn)) / 2).map(v => f1(v * 893));
-    out.push(`<circle class="moon ${p.q ? 'full' : 'new'}" cx="${x}" cy="${y}" r="5"/>`);
+    out.push(`<g class="moon ${p.q ? 'full' : 'new'}" data-a="${f1((A(p.dn) + A(p.dn + 1)) / 2)}">${MOON[p.q]}</g>`);
   }
   out.push(`<g class="dl">${dlab.join('')}</g><g class="bl">${big.join('')}</g>`);
   WIN.innerHTML = out.join('');
@@ -509,7 +526,7 @@ function build() {
 }
 
 const seasonR = new Map();
-let labels = [], dots = [], dotR = 0, lodKey = '', queued = false, hubKey = '';
+let labels = [], dots = [], dotR = 0, moonAt = 0, lodKey = '', queued = false, hubKey = '';
 function render() {
   queued = false;
   build();
@@ -584,8 +601,12 @@ function render() {
     const flip = Math.abs(ndiff(L.r + st.th)) > 90;
     if (flip !== L.f) { L.f = flip; L.el.setAttribute('transform', `rotate(${L.r + (flip ? 180 : 0)} ${L.x} ${L.y})`); }
   }
-  const dr = Math.min(8, 4 / st.k);
-  if (Math.abs(dr - dotR) > dotR * .08) { dotR = dr; for (const d of dots) d.setAttribute('r', (d.classList.contains('moon') ? 1.25 : 1) * dr); }
+  // Moon marks: under the number while the day numbers show; without them, larger in the middle of the day ring.
+  const nums = pxDay > 10, dr = nums ? Math.min(11, Math.max(6.5, pxDay * .27)) / st.k : Math.min(21, 6.5 / st.k), mr = nums ? 894 : 876;
+  if (Math.abs(dr - dotR) > dotR * .04 || mr !== moonAt) {
+    dotR = dr; moonAt = mr;
+    for (const d of dots) { const a = +d.dataset.a, [x, y] = dir(a).map(v => f1(v * mr)); d.setAttribute('transform', `translate(${x} ${y}) rotate(${f1(a)}) scale(${(dr / 10).toFixed(3)})`); }
+  }
   paintHub(cy);
 }
 // Phone: the panel is always open. It starts at the very top edge and its lower edge is always a
@@ -606,7 +627,7 @@ function shapePanel(cx, cy) {
   let r = 0;
   panelArc = panelCap = panelSplit = null;
   const inR = R.seasonIn * st.k - 8, headTop = $('safetop').getBoundingClientRect().height + 10, headBot = cy - rimR - gap;
-  if (level !== 'year' && inR > 140 && cy + inR < H - 60 && headBot - headTop >= 100) { r = inR; panelSplit = { big: headBot - headTop >= 150 }; }
+  if (level !== 'year' && inR > 140 && cy + inR < H - 60 && headBot - headTop >= 100) { r = inR; panelSplit = { big: headBot - headTop >= HEAD_BIG - 1 }; }
   else if (cy + rimR <= H - 4 && cy - rimR - gap > H * .3) panelCap = { cx, cy, r: rimR + gap };
   else for (const ring of [R.seasonIn, R.monthIn, R.dayIn]) {
     const rr = ring * st.k - 8, bottom = cy + rr;
@@ -627,7 +648,7 @@ function shapePanel(cx, cy) {
     const circle = `M${(cx - r).toFixed(1)} ${cy.toFixed(1)}a${r.toFixed(1)} ${r.toFixed(1)} 0 1 1 ${(2 * r).toFixed(1)} 0a${r.toFixed(1)} ${r.toFixed(1)} 0 1 1 ${(-2 * r).toFixed(1)} 0Z`;
     key = `split ${Math.round(cy)} ${Math.round(r)} ${Math.round(cx)} ${Math.round(headTop)} ${Math.round(headBot)}`;
     css = { height: (cy + r) + 'px', maxHeight: 'none', clipPath: `path('${path}${circle}')`, padding: `${headTop.toFixed(0)}px 18px 0` };
-    p.style.setProperty('--ltop', (cy - r) + 'px'); p.style.setProperty('--lleft', Math.max(0, cx - r) + 18 + 'px'); p.style.setProperty('--lright', Math.max(0, W - cx - r) + 18 + 'px');
+    p.style.setProperty('--ltop', (cy - r) + 'px'); p.style.setProperty('--lleft', (cx > r ? cx - r + 26 : 10) + 'px'); p.style.setProperty('--lright', Math.max(0, W - cx - r) + 10 + 'px');
   } else if (panelCap) {
     const { r: rg } = panelCap, { hp, path } = capPath(rg);
     key = `cap ${Math.round(hp)} ${Math.round(rg)} ${Math.round(cx)}`;
@@ -703,6 +724,7 @@ function placeAdd(cy) {
     if (hb > min) min = hb;
     beside = 2 * cy - low - b.offsetHeight < hb + 50;
   }
+  if (panelSplit) for (const t of $('panel').querySelectorAll('.sub:not([hidden])')) min = Math.max(min, t.getBoundingClientRect().bottom + 6);   // below the header
   b.style.top = Math.max(min, 2 * cy - low - b.offsetHeight).toFixed(1) + 'px';
   if ($('panel').classList.contains('beside') !== beside) { $('panel').classList.toggle('beside', beside); hubKey = ''; }   // the sun and tide lines leave room for it
 }
@@ -1612,7 +1634,7 @@ function panelDay(d, row, dn, multiSet, lanes) {
   const on = lanes.filter(x => x.d0 <= d && d <= x.d1), bars = on.filter(x => x.lane < barMax());
   const t = ymd(d), hol = holOf(d), ev = eventsOn(d).filter(e => !multiSet.has(e)).sort((x, y) => (y.allDay - x.allDay) || x.s - y.s);
   const li = (e, k) => `<li data-ev="${evKey(e)}"><span class="k">${k}</span><span class="t">${sw(e)}${esc(e.title || '(no title)')}</span></li>`;
-  const rows = on.filter(x => x.lane >= barMax()).map(x => li(x.ev, 'to ' + fmt(x.d1, { day: 'numeric', month: 'short' }))).join('') + ev.map(e => li(e, e.allDay ? 'All day' : hhmm(e.s))).join('');
+  const rows = on.filter(x => x.lane >= barMax()).map(x => li(x.ev, '<span class="to"></span>' + fmt(x.d1, { day: 'numeric', month: 'short' }))).join('') + ev.map(e => li(e, e.allDay ? 'All day' : hhmm(e.s))).join('');
   return `<section class="day${d === dn ? ' cur' : ''}${d === todayDn() ? ' td' : ''}${t.wd >= 5 ? ' we' : ''}${bars.length ? ' hb' : ''}" data-day="${d}" style="grid-row:${row};--bars:${Math.max(0, ...bars.map(x => x.lane + 1))}">
     <div class="dh"><button class="lk" data-dn="${d}" data-lv="day"><span class="n">${t.d}</span>${WD[t.wd]}</button>${d === todayDn() ? '<span class="tag">Today</span>' : ''}${hol ? `<span class="hol">${esc(hol[0])}</span>` : ''}</div>
     ${rows ? `<ul>${rows}</ul>` : `<p class="none">${bars.length ? '&nbsp;' : 'No events'}</p>`}</section>`;
@@ -1668,7 +1690,7 @@ function paintPanel() {
   if (h2.dataset.fit !== fitKey) { h2.innerHTML = hd(53, 'September', 'Summer', 2026); fitLine(h2, isWide() || (panelSplit && panelSplit.big) ? 26 : 21, 14); h2.dataset.fit = fitKey; }
   h2.innerHTML = hd(w.n, MONTHS[ymd(dn).m], se.s.name, ymd(dn).y, dn);
   const len = Math.round(s.len);
-  sub.innerHTML = `☀ ${hhmm(s.rise)}–${hhmm(s.set)} · ${Math.floor(len / 60)} h ${String(len % 60).padStart(2, '0')} · ${mo.ev ? `${PHASE[mo.ev.q]} ${hhmm(mo.ev.ms)}` : `Moon ${mo.illum}%`}${off !== off0 ? ` · ${off > off0 ? 'Clocks go forward' : 'Clocks go back'}` : ''}`;
+  sub.innerHTML = `☀ ${hhmm(s.rise)}–${hhmm(s.set)} · ${Math.floor(len / 60)} h ${String(len % 60).padStart(2, '0')} · ${moonIcon(mo)} ${mo.ev ? `${PHASE_AT[mo.ev.q]} ${hhmm(mo.ev.ms)}` : `${mo.illum}%`}${off !== off0 ? ` · ${off > off0 ? 'Clocks go forward' : 'Clocks go back'}` : ''}`;
   const tl = tideLine(dn), te = p.querySelector('.tide');
   te.innerHTML = tl; te.title = place().tide ? 'Official prediction, Instituto Hidrográfico: ' + TIDE_STATION[place().tide] : ''; te.hidden = !tl;
   fitLine(sub, 15, 11); fitLine(te, 15, 11);
@@ -1715,11 +1737,12 @@ function panelFade() {
   if (L.style.marginLeft !== ml) L.style.marginLeft = ml;
   if (L.style.marginRight !== mr) L.style.marginRight = mr;
   if (panelArc) {
-    const b = L.getBoundingClientRect(), { cx, cy, r } = panelArc;
-    // the bars stand far enough in that the curve doesn't cut them beside the selected day
+    const b = L.getBoundingClientRect(), { cx, cy, r } = panelArc, inWheel = panelSplit || $('panel').classList.contains('oblong'), fade = inWheel ? 10 : 34;
+    // the bars stand far enough in that the curve doesn't cut them beside the selected day; in the small
+    // circles further still, where the circle is taller, so more of each bar shows
     const dy = Math.min(r * .62, Math.abs((Math.max(b.top, cy - r) + cy + r) / 2 - cy) + 44);
-    bi = Math.max(0, Math.round(b.right - cx - Math.sqrt((r - 34) ** 2 - dy * dy)));
-    m = `linear-gradient(#0000, #000 16px), radial-gradient(circle ${r.toFixed(1)}px at ${(cx - b.left).toFixed(1)}px ${(cy - b.top).toFixed(1)}px, #000 ${(r - 34).toFixed(1)}px, #0000 ${(r - 4).toFixed(1)}px)`;
+    bi = Math.max(0, Math.round(b.right - cx - Math.sqrt((r - (panelSplit ? 22 : 34)) ** 2 - dy * dy)) + (panelSplit ? 24 : inWheel ? 16 : 0));
+    m = `linear-gradient(#0000, #000 16px), radial-gradient(circle ${r.toFixed(1)}px at ${(cx - b.left).toFixed(1)}px ${(cy - b.top).toFixed(1)}px, #000 ${(r - fade).toFixed(1)}px, #0000 ${(r - (inWheel ? 1 : 4)).toFixed(1)}px)`;
   } else if (panelCap) {
     const b = L.getBoundingClientRect(), { cx, cy, r } = panelCap;
     m = `linear-gradient(#0000, #000 16px), radial-gradient(circle ${(r + 40).toFixed(1)}px at ${(cx - b.left).toFixed(1)}px ${(cy - b.top).toFixed(1)}px, #0000 ${r.toFixed(1)}px, #000 ${(r + 34).toFixed(1)}px)`;
