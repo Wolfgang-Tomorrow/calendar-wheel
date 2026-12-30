@@ -1,8 +1,9 @@
 // iCalendar (RFC 5545) reader with repeat-rule expansion, enough for normal calendars:
 // FREQ DAILY/WEEKLY/MONTHLY/YEARLY, INTERVAL, COUNT, UNTIL, BYDAY (with ordinals), BYMONTHDAY,
 // BYMONTH, BYSETPOS (single value), WKST, EXDATE and moved/changed instances (RECURRENCE-ID).
-// Returns events as { uid, title, start, end, allDay, location } with ISO strings
-// (UTC instants for timed events, YYYY-MM-DD for all-day ones).
+// Returns events as { uid, title, start, end, allDay, location, description, url, status, organizer, people,
+// alerts, repeat, rid, moved } with ISO strings (UTC instants for timed events, YYYY-MM-DD for all-day ones).
+// rid names one occurrence of a repeating event: the start the repeat rule gives it (also when moved).
 
 const DAYS = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
 const MAX_STEPS = 20000;
@@ -10,27 +11,28 @@ const MAX_STEPS = 20000;
 export function parseCalendar(text) {
   const lines = text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/);
   const out = [];
-  let cur = null, depth = 0;
+  let cur = null, depth = 0, alarm = null;
   for (const line of lines) {
-    if (line === 'BEGIN:VEVENT') { cur = { _multi: {} }; depth = 0; continue; }
+    if (line === 'BEGIN:VEVENT') { cur = { _multi: {}, _alarms: [] }; depth = 0; alarm = null; continue; }
     if (!cur) continue;
-    if (/^BEGIN:/.test(line)) { depth++; continue; }       // skip VALARM etc.
-    if (/^END:/.test(line) && depth) { depth--; continue; }
+    if (/^BEGIN:/.test(line)) { depth++; alarm = line === 'BEGIN:VALARM' ? {} : null; continue; }
+    if (/^END:/.test(line) && depth) { depth--; if (alarm && alarm.TRIGGER && !/^NONE$/i.test((alarm.ACTION || {}).value || '')) cur._alarms.push(alarm.TRIGGER); alarm = null; continue; }
     if (line === 'END:VEVENT') { out.push(cur); cur = null; continue; }
-    if (depth) continue;
+    if (depth && !alarm) continue;       // inside something other than an alert
     const i = line.search(/:(?=(?:[^"]*"[^"]*")*[^"]*$)/);
     if (i < 0) continue;
     const [name, ...params] = line.slice(0, i).split(';');
     const prop = { value: line.slice(i + 1), params: Object.fromEntries(params.map(p => { const j = p.indexOf('='); return [p.slice(0, j).toUpperCase(), p.slice(j + 1).replace(/^"|"$/g, '')]; })) };
     const N = name.toUpperCase();
-    if (N === 'EXDATE' || N === 'RDATE') (cur._multi[N] = cur._multi[N] || []).push(prop);
+    if (alarm) alarm[N] = prop;
+    else if (N === 'EXDATE' || N === 'RDATE' || N === 'ATTENDEE') (cur._multi[N] = cur._multi[N] || []).push(prop);
     else cur[N] = prop;
   }
   return out;
 }
 
 // ---- time helpers: a "wall" time is {y,m,d,h,mi,s} in the event's own time zone
-function parseWall(p) {
+export function parseWall(p) {
   const v = p.value.trim();
   const allDay = p.params.VALUE === 'DATE' || /^\d{8}$/.test(v);
   const w = { y: +v.slice(0, 4), m: +v.slice(4, 6) - 1, d: +v.slice(6, 8), h: allDay ? 0 : +v.slice(9, 11), mi: allDay ? 0 : +v.slice(11, 13), s: allDay ? 0 : +v.slice(13, 15) };
@@ -40,7 +42,7 @@ function parseWall(p) {
 const wallMs = w => Date.UTC(w.y, w.m, w.d, w.h, w.mi, w.s);
 const msWall = ms => { const t = new Date(ms); return { y: t.getUTCFullYear(), m: t.getUTCMonth(), d: t.getUTCDate(), h: t.getUTCHours(), mi: t.getUTCMinutes(), s: t.getUTCSeconds() }; };
 const fmts = {};
-function toUtc(w, tz) {
+export function toUtc(w, tz) {
   if (!tz || tz === 'UTC') return wallMs(w);
   let f = fmts[tz];
   if (f === undefined) {
@@ -64,7 +66,14 @@ function durationMs(v) {
   if (!d) return 0;
   return (d[1] === '-' ? -1 : 1) * ((((+d[2] || 0) * 7 + (+d[3] || 0)) * 24 + (+d[4] || 0)) * 3600 + (+d[5] || 0) * 60 + (+d[6] || 0)) * 1000;
 }
-const unesc = s => (s || '').replace(/\\n/gi, ' ').replace(/\\([,;\\])/g, '$1').trim();
+const unescLines = s => (s || '').replace(/\\([nN,;\\])/g, (_, c) => c === 'n' || c === 'N' ? '\n' : c).trim();
+const unesc = s => unescLines(s).replace(/\s*\n\s*/g, ' ');
+// alert: minutes before the start, or the ISO moment of a fixed alert
+function alertOf(t, durMs) {
+  if (/^\d{8}T/.test(t.value)) { const w = parseWall(t); return new Date(toUtc(w.w, w.tz)).toISOString(); }
+  return -Math.round((durationMs(t.value) + (t.params.RELATED === 'END' ? durMs : 0)) / 6e4);
+}
+const personOf = p => ({ name: p.params.CN || p.params.EMAIL || p.value.replace(/^mailto:/i, ''), status: (p.params.PARTSTAT || '').toUpperCase() });
 
 // ---- repeat rules
 function parseRule(v) {
@@ -139,15 +148,18 @@ function* occurrences(start, rule, tz, endMs) {
 
 // Expand events into instances overlapping [fromMs, toMs)
 export function expand(vevents, fromMs, toMs) {
-  const out = [], overrides = new Map();
+  const out = [], overrides = new Map(), rules = new Map();
+  for (const v of vevents) if (v.UID && v.RRULE && !v['RECURRENCE-ID']) rules.set(v.UID.value, v.RRULE.value);
   for (const v of vevents) if (v['RECURRENCE-ID'] && v.UID) {
     const r = parseWall(v['RECURRENCE-ID']);
     overrides.set(v.UID.value + '|' + (r.allDay ? isoDate(r.w) : toUtc(r.w, r.tz)), v);
   }
-  const push = (v, startMs, endMs, allDay, wall, endWall) => {
+  const push = (v, startMs, endMs, allDay, wall, endWall, rid) => {
     if (endMs <= fromMs || startMs >= toMs) return;
     out.push({ uid: v.UID ? v.UID.value : '', title: unesc(v.SUMMARY && v.SUMMARY.value) || '(no title)', location: unesc(v.LOCATION && v.LOCATION.value) || null,
-      description: unesc(v.DESCRIPTION && v.DESCRIPTION.value) || null, url: (v.URL && v.URL.value) || null,
+      description: unescLines(v.DESCRIPTION && v.DESCRIPTION.value) || null, url: (v.URL && v.URL.value) || null,
+      status: v.STATUS ? v.STATUS.value : null, organizer: v.ORGANIZER ? personOf(v.ORGANIZER) : null, people: ((v._multi || {}).ATTENDEE || []).map(personOf),
+      alerts: (v._alarms || []).map(t => alertOf(t, endMs - startMs)), repeat: (v.UID && rules.get(v.UID.value)) || null, rid: rid || null, moved: !!v['RECURRENCE-ID'], key: v._key,
       allDay, start: allDay ? isoDate(wall) : new Date(startMs).toISOString(), end: allDay ? isoDate(endWall) : new Date(endMs).toISOString() });
   };
   for (const v of vevents) {
@@ -156,18 +168,18 @@ export function expand(vevents, fromMs, toMs) {
     let dur;
     if (v.DTEND) { const e = parseWall(v.DTEND); dur = st.allDay ? wallMs(e.w) - wallMs(st.w) : toUtc(e.w, e.tz) - toUtc(st.w, st.tz); }
     else dur = v.DURATION ? durationMs(v.DURATION.value) : (st.allDay ? 864e5 : 0);
-    const one = (w, isOverride) => {
-      if (st.allDay) { const s = wallMs(w); push(v, s, s + Math.max(dur, 864e5), true, w, msWall(s + Math.max(dur, 864e5))); }
-      else { const s = toUtc(w, st.tz); push(isOverride || v, s, s + dur, false); }
+    const one = (w, isOverride, rid) => {
+      if (st.allDay) { const s = wallMs(w); push(v, s, s + Math.max(dur, 864e5), true, w, msWall(s + Math.max(dur, 864e5)), rid); }
+      else { const s = toUtc(w, st.tz); push(isOverride || v, s, s + dur, false, null, null, rid); }
     };
-    if (v['RECURRENCE-ID']) { one(st.w, v); continue; }      // a changed instance stands alone
+    if (v['RECURRENCE-ID']) { const r = parseWall(v['RECURRENCE-ID']); one(st.w, v, r.allDay ? isoDate(r.w) : new Date(toUtc(r.w, r.tz)).toISOString()); continue; }      // a changed instance stands alone
     if (!v.RRULE) { one(st.w); continue; }
     const ex = new Set((v._multi.EXDATE || []).flatMap(p => p.value.split(',').map(x => { const e = parseWall({ value: x, params: p.params }); return e.allDay ? isoDate(e.w) : toUtc(e.w, e.tz === 'UTC' && !x.endsWith('Z') ? st.tz : e.tz); })));
     const rule = parseRule(v.RRULE.value);
     for (const w of occurrences(st.w, rule, st.tz, toMs)) {
       const key = st.allDay ? isoDate(w) : toUtc(w, st.tz);
       if (ex.has(key) || overrides.has((v.UID && v.UID.value) + '|' + key)) continue;
-      one(w);
+      one(w, null, st.allDay ? key : new Date(key).toISOString());
     }
   }
   return out.sort((a, b) => a.start.localeCompare(b.start));
