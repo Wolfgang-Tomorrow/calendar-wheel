@@ -218,6 +218,9 @@ body.wide #hint{border-radius:18px;padding:9px 14px}
 :root[data-mode=dark] #panel{background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,0) 40%),var(--glass-thick)}
 #panel .day{border-radius:14px}
 #panel .day.cur{background:rgba(255,255,255,.35);box-shadow:inset 0 1px 0 var(--glass-hi)}
+/* Season and Year zoom on the phone: no surface of its own, only the list's disc inside the wheel */
+#panel.flat,:root[data-mode=dark] #panel.flat{background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+#panel.flat.split,:root[data-mode=dark] #panel.flat.split{background:radial-gradient(var(--disc),var(--strip) calc(100% - .5px),transparent)}
 #panel.solid,:root[data-mode=dark] #panel.solid{background:var(--strip);-webkit-backdrop-filter:none;backdrop-filter:none}
 :root[data-mode=dark] #panel .day.cur{background:rgba(255,255,255,.05)}
 #panel .dh .tag{border-radius:999px;padding:1px 8px}
