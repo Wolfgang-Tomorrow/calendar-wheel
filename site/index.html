@@ -1186,17 +1186,23 @@ function measure() {
   view = { W, H: innerHeight, ax: W / 2, ay: innerHeight - sb - (wide ? 44 : 34), fw: Math.min(W, innerHeight * 1.3), wide };
   document.body.classList.toggle('wide', wide);
 }
-function kOf(lv) {
+function kOf(lv, span) {                 // span: just the days across the screen, without filling the height
   if (lv === 'year') return Math.min(view.W - 16, (view.ay - 76) * 1.03) / 2030;
   const a = SPAN_DAYS[lv] / 365.25 * 360;
-  return Math.min(view.fw * .96 / (2 * R.rim * Math.sin(rad(a / 2))), 14);
+  const k = Math.min(view.fw * .96 / (2 * R.rim * Math.sin(rad(a / 2))), 14);
+  if (lv !== 'season' || view.wide || span) return k;
+  // Season zoom on the phone: as big as fits between the header and the bottom, with the coming
+  // months in view on one side and the day marker and its lens just clear of the corner button
+  const high = view.ay - $('safetop').getBoundingClientRect().height - 20 - HEAD_BIG;
+  return Math.max(k, Math.min(view.W - RIM_GAP - 88, high / 2) / R.rim);
 }
+const RIM_GAP = 4, HEAD_BIG = 116;   // px beside the wheel at Season zoom; height of the header above it in large type
 // Season zoom on the phone: the wheel is wider than the screen, so it moves over until the side with
 // the coming months is all in view and the past months run off the other edge. Two months zoom: the
-// wheel is too big for that, so its middle and the day marker stand where they do at Season zoom.
+// wheel is too big for that; it moves over as far as the header inside it still fits under the arch.
 function dxOf(lv) {
   if ((lv !== 'season' && lv !== 'twomonths') || view.wide) return 0;
-  return set.dir * Math.max(0, kOf('season') * R.rim + 8 - view.W / 2);
+  return set.dir * Math.max(0, kOf('season', lv === 'twomonths') * R.rim + (lv === 'season' ? RIM_GAP : 8) - view.W / 2);
 }
 function relayout(ms = 300) { measure(); hubKey = ''; built = null; goTo(level, selDn, ms); }
 // the cursor always rests on the middle of the selected day, at every zoom level
@@ -1419,7 +1425,7 @@ function shapePanel(cx, cy) {
   let r = 0;
   panelArc = panelCap = panelSplit = null;
   const inR = R.seasonIn * st.k - 8, headTop = $('safetop').getBoundingClientRect().height + 10, headBot = cy - rimR - gap;
-  if (level !== 'year' && inR > 140 && cy + inR < H - 60 && headBot - headTop >= 100) { r = inR; panelSplit = { big: headBot - headTop >= 150 }; }
+  if (level !== 'year' && inR > 140 && cy + inR < H - 60 && headBot - headTop >= 100) { r = inR; panelSplit = { big: headBot - headTop >= HEAD_BIG - 1 }; }
   else if (cy + rimR <= H - 4 && cy - rimR - gap > H * .3) panelCap = { cx, cy, r: rimR + gap };
   else for (const ring of [R.seasonIn, R.monthIn, R.dayIn]) {
     const rr = ring * st.k - 8, bottom = cy + rr;
@@ -1440,7 +1446,7 @@ function shapePanel(cx, cy) {
     const circle = `M${(cx - r).toFixed(1)} ${cy.toFixed(1)}a${r.toFixed(1)} ${r.toFixed(1)} 0 1 1 ${(2 * r).toFixed(1)} 0a${r.toFixed(1)} ${r.toFixed(1)} 0 1 1 ${(-2 * r).toFixed(1)} 0Z`;
     key = `split ${Math.round(cy)} ${Math.round(r)} ${Math.round(cx)} ${Math.round(headTop)} ${Math.round(headBot)}`;
     css = { height: (cy + r) + 'px', maxHeight: 'none', clipPath: `path('${path}${circle}')`, padding: `${headTop.toFixed(0)}px 18px 0` };
-    p.style.setProperty('--ltop', (cy - r) + 'px'); p.style.setProperty('--lleft', Math.max(0, cx - r) + 18 + 'px'); p.style.setProperty('--lright', Math.max(0, W - cx - r) + 18 + 'px');
+    p.style.setProperty('--ltop', (cy - r) + 'px'); p.style.setProperty('--lleft', Math.max(0, cx - r) + 18 + 'px'); p.style.setProperty('--lright', Math.max(0, W - cx - r) + 10 + 'px');
   } else if (panelCap) {
     const { r: rg } = panelCap, { hp, path } = capPath(rg);
     key = `cap ${Math.round(hp)} ${Math.round(rg)} ${Math.round(cx)}`;
@@ -1516,6 +1522,7 @@ function placeAdd(cy) {
     if (hb > min) min = hb;
     beside = 2 * cy - low - b.offsetHeight < hb + 50;
   }
+  if (panelSplit) for (const t of $('panel').querySelectorAll('.sub:not([hidden])')) min = Math.max(min, t.getBoundingClientRect().bottom + 6);   // below the header
   b.style.top = Math.max(min, 2 * cy - low - b.offsetHeight).toFixed(1) + 'px';
   if ($('panel').classList.contains('beside') !== beside) { $('panel').classList.toggle('beside', beside); hubKey = ''; }   // the sun and tide lines leave room for it
 }
@@ -2528,11 +2535,11 @@ function panelFade() {
   if (L.style.marginLeft !== ml) L.style.marginLeft = ml;
   if (L.style.marginRight !== mr) L.style.marginRight = mr;
   if (panelArc) {
-    const b = L.getBoundingClientRect(), { cx, cy, r } = panelArc;
+    const b = L.getBoundingClientRect(), { cx, cy, r } = panelArc, fade = panelSplit ? 22 : 34;
     // the bars stand far enough in that the curve doesn't cut them beside the selected day
     const dy = Math.min(r * .62, Math.abs((Math.max(b.top, cy - r) + cy + r) / 2 - cy) + 44);
-    bi = Math.max(0, Math.round(b.right - cx - Math.sqrt((r - 34) ** 2 - dy * dy)));
-    m = `linear-gradient(#0000, #000 16px), radial-gradient(circle ${r.toFixed(1)}px at ${(cx - b.left).toFixed(1)}px ${(cy - b.top).toFixed(1)}px, #000 ${(r - 34).toFixed(1)}px, #0000 ${(r - 4).toFixed(1)}px)`;
+    bi = Math.max(0, Math.round(b.right - cx - Math.sqrt((r - fade) ** 2 - dy * dy)));
+    m = `linear-gradient(#0000, #000 16px), radial-gradient(circle ${r.toFixed(1)}px at ${(cx - b.left).toFixed(1)}px ${(cy - b.top).toFixed(1)}px, #000 ${(r - fade).toFixed(1)}px, #0000 ${(r - 4).toFixed(1)}px)`;
   } else if (panelCap) {
     const b = L.getBoundingClientRect(), { cx, cy, r } = panelCap;
     m = `linear-gradient(#0000, #000 16px), radial-gradient(circle ${(r + 40).toFixed(1)}px at ${(cx - b.left).toFixed(1)}px ${(cy - b.top).toFixed(1)}px, #0000 ${r.toFixed(1)}px, #000 ${(r + 34).toFixed(1)}px)`;
