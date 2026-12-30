@@ -606,7 +606,7 @@ function shapePanel(cx, cy) {
   let r = 0;
   panelArc = panelCap = panelSplit = null;
   const inR = R.seasonIn * st.k - 8, headTop = $('safetop').getBoundingClientRect().height + 10, headBot = cy - rimR - gap;
-  if (level !== 'year' && inR > 140 && cy + inR < H - 60 && headBot - headTop >= 100) { r = inR; panelSplit = { bottom: headBot, big: headBot - headTop >= 150 }; }
+  if (level !== 'year' && inR > 140 && cy + inR < H - 60 && headBot - headTop >= 100) { r = inR; panelSplit = { big: headBot - headTop >= 150 }; }
   else if (cy + rimR <= H - 4 && cy - rimR - gap > H * .3) panelCap = { cx, cy, r: rimR + gap };
   else for (const ring of [R.seasonIn, R.monthIn, R.dayIn]) {
     const rr = ring * st.k - 8, bottom = cy + rr;
@@ -645,10 +645,7 @@ function shapePanel(cx, cy) {
     oblong = one - two > 24;
     const ptop = oblong ? two : one;
     const padL = Math.max(18, cx - r + 12), padR = Math.max(18, W - cx - r + 12);
-    // the Ongoing lines below the header stay inside the curve too
-    const half = Math.sqrt(Math.max(0, r * r - Math.max(0, cy - ptop - 110) ** 2)) - 8, inset = v => Math.max(0, v).toFixed(0) + 'px';
     p.style.setProperty('--hdx', (oblong ? hx - (padL + W - padR) / 2 : 0).toFixed(1) + 'px');
-    p.style.setProperty('--onl', oblong ? inset(cx - half - padL) : '0px'); p.style.setProperty('--onr', oblong ? inset(W - padR - cx - half) : '0px');
     key = `bowl ${Math.round(cy + r)} ${Math.round(r)} ${Math.round(cx)} ${Math.round(ptop)}${oblong ? ' o' : ''}`;
     css = { height: (cy + r) + 'px', maxHeight: 'none', clipPath: `circle(${r.toFixed(1)}px at ${cx.toFixed(1)}px ${cy.toFixed(1)}px)`, padding: `${ptop.toFixed(0)}px ${padR.toFixed(0)}px 0 ${padL.toFixed(0)}px` };
   } else {
@@ -1591,23 +1588,55 @@ function tideLine(dn) {
 }
 
 // ---------------------------------------------------------------- detail panel (the same at every zoom level)
-// Top: the selected date with sun and moon. Then events lasting more than a day that touch the days
-// shown. Then a list of days around the selected one (PANEL_BEFORE before, PANEL_AFTER after); the
-// selected day is bold in a thin red box. It follows the wheel as you spin.
-const PANEL_BEFORE = 3, PANEL_AFTER = 3;
-const short = { day: 'numeric', month: 'short' };
+// Top: the selected date with sun and moon. Then a list of days around the selected one, which is bold
+// in a thin red box. Multi-day events run down the right of the list as bars, from their first to their
+// last day, with the name along the bar. It follows the wheel as you spin.
 const link = (dn, txt, lv = 'day') => `<button class="lk" data-dn="${dn}" data-lv="${lv}">${esc(txt)}</button>`;
 const sw = e => `<i class="sw" style="background:${esc(e.color || 'var(--accent)')}"></i>`;
 // The day list is built once for a stretch of days and only re-centred as the date changes, gliding
 // (not jumping) to the selected day; it is rebuilt when the date leaves that stretch or events change.
 const PANEL_SPAN = 21;                 // days built on each side of the centre
-let pBase = null, pEv = null, pSet = '', pOn = '', pPos = 0, pTarget = 0, pAnim = null;
-function panelDay(d, dn, multiSet) {
+let pBase = null, pEv = null, pSet = '', pPos = 0, pTarget = 0, pAnim = null;
+// Bars side by side: each multi-day event keeps one lane for its whole length, the outermost that is
+// free on its first day. Beyond barMax() lanes an event is listed on each of its days instead.
+const barMax = () => isWide() ? 3 : 2;
+function barLanes() {
+  const ends = [];
+  return spans.filter(x => shown(x.ev)).sort((x, y) => x.d0 - y.d0 || y.d1 - x.d1).map(x => {
+    let lane = ends.findIndex(e => e < x.d0); if (lane < 0) lane = ends.length;
+    ends[lane] = x.d1;
+    return { ...x, lane };
+  });
+}
+function panelDay(d, row, dn, multiSet, lanes) {
+  const on = lanes.filter(x => x.d0 <= d && d <= x.d1), bars = on.filter(x => x.lane < barMax());
   const t = ymd(d), hol = holOf(d), ev = eventsOn(d).filter(e => !multiSet.has(e)).sort((x, y) => (y.allDay - x.allDay) || x.s - y.s);
-  const rows = ev.map(e => `<li data-ev="${evKey(e)}"><span class="k">${e.allDay ? 'All day' : hhmm(e.s)}</span><span class="t">${sw(e)}${esc(e.title || '(no title)')}</span></li>`).join('');
-  return `<section class="day${d === dn ? ' cur' : ''}${d === todayDn() ? ' td' : ''}${t.wd >= 5 ? ' we' : ''}" data-day="${d}">
+  const li = (e, k) => `<li data-ev="${evKey(e)}"><span class="k">${k}</span><span class="t">${sw(e)}${esc(e.title || '(no title)')}</span></li>`;
+  const rows = on.filter(x => x.lane >= barMax()).map(x => li(x.ev, 'to ' + fmt(x.d1, { day: 'numeric', month: 'short' }))).join('') + ev.map(e => li(e, e.allDay ? 'All day' : hhmm(e.s))).join('');
+  return `<section class="day${d === dn ? ' cur' : ''}${d === todayDn() ? ' td' : ''}${t.wd >= 5 ? ' we' : ''}${bars.length ? ' hb' : ''}" data-day="${d}" style="grid-row:${row};--bars:${Math.max(0, ...bars.map(x => x.lane + 1))}">
     <div class="dh"><button class="lk" data-dn="${d}" data-lv="day"><span class="n">${t.d}</span>${WD[t.wd]}</button>${d === todayDn() ? '<span class="tag">Today</span>' : ''}${hol ? `<span class="hol">${esc(hol[0])}</span>` : ''}</div>
-    ${rows ? `<ul>${rows}</ul>` : '<p class="none">No events</p>'}</section>`;
+    ${rows ? `<ul>${rows}</ul>` : `<p class="none">${bars.length ? '&nbsp;' : 'No events'}</p>`}</section>`;
+}
+function panelBar(x, from, to) {
+  const name = esc(x.ev.title || '(no title)');
+  return `<div class="bar" role="button" data-ev="${evKey(x.ev)}" title="${name}" aria-label="${name}" style="grid-row:${Math.max(x.d0, from) - from + 1}/${Math.min(x.d1, to) - from + 2};--lane:${x.lane};--c:${esc(x.ev.color || 'var(--accent)')}"><b>${name}</b></div>`;
+}
+// The name stays in view while its bar scrolls past: it starts at the top of the part of the bar you
+// can see, and leaves only with the bar's end.
+let pBars = [];
+function measureBars() {
+  const L = $('panel').querySelector('.dlist'), b = L.getBoundingClientRect();
+  pBars = [...L.querySelectorAll('.bar')].map(el => {
+    const name = el.firstElementChild, x = b.left + el.offsetLeft + el.offsetWidth / 2;
+    let top = b.top + 10;
+    if (panelArc) { const { cx, cy, r } = panelArc; top = Math.max(top, cy - Math.sqrt(Math.max(0, (r - 22) ** 2 - (x - cx) ** 2))); }
+    name.classList.toggle('cut', name.scrollHeight > name.clientHeight + 1);
+    return { name, at: el.offsetTop - (top - b.top), max: el.clientHeight - name.offsetHeight - 10 };
+  });
+  placeNames();
+}
+function placeNames() {
+  for (const x of pBars) x.name.style.transform = `translateY(${Math.max(10, Math.min(x.max, pPos - x.at + 10)).toFixed(1)}px)`;
 }
 function fitLine(el, max, min) {      // one line, never wrapping: shrink the type until it fits
   let f = max; el.style.fontSize = f + 'px';
@@ -1621,13 +1650,14 @@ function glide() {
   if (Math.abs(d) < .4 || matchMedia('(prefers-reduced-motion: reduce)').matches) { pPos = pTarget; pAnim = null; }
   else { pPos += d * .2; pAnim = requestAnimationFrame(glide); }
   inner.style.transform = `translate3d(0,${-pPos.toFixed(1)}px,0)`;
+  placeNames();
 }
 function paintPanel() {
   const p = $('panel');
-  const dn = selDn, a = dn - PANEL_BEFORE, b = dn + PANEL_AFTER + 1;
+  const dn = selDn;
   const s = sunOn(dn), mo = moonOn(dn), w = weekNo(dn), se = seasonAt(turnOf(dn) + .5 / 365);
   const off = utcOffsetH(dn), off0 = utcOffsetH(dn - 1);
-  if (!p.querySelector('.pin')) { p.innerHTML = '<div class="pin"><h2></h2><p class="sub"></p><p class="sub tide"></p><div class="pm"></div><div class="dlist"><div class="dl-in"></div></div></div>'; pBase = null; }
+  if (!p.querySelector('.pin')) { p.innerHTML = '<div class="pin"><h2></h2><p class="sub"></p><p class="sub tide"></p><div class="dlist"><div class="dl-in"></div></div></div>'; pBase = null; }
   // title rows: always one line each
   const h2 = p.querySelector('h2'), sub = p.querySelector('.sub');
   // fixed columns, so the parts never move as the date changes; year on the right. The type size is
@@ -1641,30 +1671,17 @@ function paintPanel() {
   sub.innerHTML = `☀ ${hhmm(s.rise)}–${hhmm(s.set)} · ${Math.floor(len / 60)} h ${String(len % 60).padStart(2, '0')} · ${mo.ev ? `${PHASE[mo.ev.q]} ${hhmm(mo.ev.ms)}` : `Moon ${mo.illum}%`}${off !== off0 ? ` · ${off > off0 ? 'Clocks go forward' : 'Clocks go back'}` : ''}`;
   const tl = tideLine(dn), te = p.querySelector('.tide');
   te.innerHTML = tl; te.title = place().tide ? 'Official prediction, Instituto Hidrográfico: ' + TIDE_STATION[place().tide] : ''; te.hidden = !tl;
-  const wide = isWide();
-  fitLine(sub, 15, 11); fitLine(p.querySelector('.tide'), 15, 11);
-  // multi-day events touching the days around the selected one (only redrawn when the list changes)
-  const multi = spans.filter(x => x.d1 >= a && x.d0 < b && shown(x.ev)).sort((x, y) => x.d0 - y.d0 || y.d1 - x.d1);
-  const multiSet = new Set(spans.map(x => x.ev));
-  const range = x => x.d0 === x.d1 ? fmt(x.d0, short) : ymd(x.d0).m === ymd(x.d1).m ? `${ymd(x.d0).d}–${fmt(x.d1, short)}` : `${fmt(x.d0, short)} – ${fmt(x.d1, short)}`;
-  // above the wheel only so many rows fit: those on the selected day come first, the rest are counted
-  let rows = multi;
-  if (panelSplit) {
-    const room = Math.max(0, Math.floor((panelSplit.bottom - p.querySelector('.pm').offsetTop - 26) / 32));
-    const now = x => x.d0 <= dn && dn <= x.d1;
-    if (multi.length > room) rows = [...multi.filter(now), ...multi.filter(x => !now(x))].slice(0, room);
-  }
-  const more = multi.length - rows.length;
-  const on = multi.length ? `<h3>Ongoing${more ? ` · ${more}${rows.length ? ' more' : ''}` : ''}</h3><ul class="multi">${rows.map(x => `<li data-ev="${evKey(x.ev)}" class="${x.d0 <= dn && dn <= x.d1 ? 'on' : ''}"><span class="t">${sw(x.ev)}${esc(x.ev.title || '(no title)')}</span><span class="k">${range(x)}</span></li>`).join('')}</ul>` : '';
-  if (on !== pOn) { pOn = on; p.querySelector('.pm').innerHTML = on; }
+  fitLine(sub, 15, 11); fitLine(te, 15, 11);
   // the day list
-  const L = p.querySelector('.dlist'), inner = L.querySelector('.dl-in'), sk = JSON.stringify(set) + todayDn();
+  const L = p.querySelector('.dlist'), inner = L.querySelector('.dl-in'), sk = JSON.stringify(set) + todayDn() + barMax();
   let fresh = false;
   if (pBase === null || Math.abs(dn - pBase) > PANEL_SPAN - 8 || pEv !== events || pSet !== sk) {
     const keep = pBase !== null && inner.querySelector(`[data-day="${prevPanelDn}"]`);
     const keepOff = keep ? keep.offsetTop - pPos : null;           // where the old day sat on screen
     pBase = dn; pEv = events; pSet = sk;
-    let h = ''; for (let d = dn - PANEL_SPAN; d <= dn + PANEL_SPAN; d++) h += panelDay(d, dn, multiSet);
+    const from = dn - PANEL_SPAN, to = dn + PANEL_SPAN, multiSet = new Set(spans.map(x => x.ev)), lanes = barLanes().filter(x => x.d1 >= from && x.d0 <= to);
+    let h = ''; for (let d = from; d <= to; d++) h += panelDay(d, d - from + 1, dn, multiSet, lanes);
+    for (const x of lanes) if (x.lane < barMax()) h += panelBar(x, from, to);
     inner.innerHTML = h;
     const back = keepOff !== null && inner.querySelector(`[data-day="${prevPanelDn}"]`);
     if (back) pPos = back.offsetTop - keepOff;                      // same picture as before, then glide
@@ -1681,13 +1698,13 @@ function paintPanel() {
   if (fresh) { pPos = pTarget; inner.style.transform = `translate3d(0,${-pPos}px,0)`; }
   prevPanelDn = dn;
   if (!pAnim) pAnim = requestAnimationFrame(glide);
-  panelFade();
+  panelFade(); measureBars();
 }
 // The list fades out at the very bottom of what you can see: along the curve on the phone.
 function panelFade() {
   const L = $('panel').querySelector('.dlist');
   if (!L) return;
-  let m = '';
+  let m = '', bi = 0;
   // oblong: the day rows end before the fade at the curve, measured at the selected day's height
   let ml = '', mr = '';
   if (panelArc && $('panel').classList.contains('oblong')) {
@@ -1699,11 +1716,15 @@ function panelFade() {
   if (L.style.marginRight !== mr) L.style.marginRight = mr;
   if (panelArc) {
     const b = L.getBoundingClientRect(), { cx, cy, r } = panelArc;
+    // the bars stand far enough in that the curve doesn't cut them beside the selected day
+    const dy = Math.min(r * .62, Math.abs((Math.max(b.top, cy - r) + cy + r) / 2 - cy) + 44);
+    bi = Math.max(0, Math.round(b.right - cx - Math.sqrt((r - 34) ** 2 - dy * dy)));
     m = `linear-gradient(#0000, #000 16px), radial-gradient(circle ${r.toFixed(1)}px at ${(cx - b.left).toFixed(1)}px ${(cy - b.top).toFixed(1)}px, #000 ${(r - 34).toFixed(1)}px, #0000 ${(r - 4).toFixed(1)}px)`;
   } else if (panelCap) {
     const b = L.getBoundingClientRect(), { cx, cy, r } = panelCap;
     m = `linear-gradient(#0000, #000 16px), radial-gradient(circle ${(r + 40).toFixed(1)}px at ${(cx - b.left).toFixed(1)}px ${(cy - b.top).toFixed(1)}px, #0000 ${r.toFixed(1)}px, #000 ${(r + 34).toFixed(1)}px)`;
   }
+  L.style.setProperty('--bi', bi + 'px');
   if (L.dataset.mask === m) return;
   L.dataset.mask = m;
   for (const k of ['maskImage', 'webkitMaskImage']) L.style[k] = m;
