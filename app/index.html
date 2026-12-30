@@ -56,12 +56,13 @@
 <button id="today" class="round" aria-label="Go to today"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.4"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/></svg></button>
 <button id="add" class="round" aria-label="Add event" hidden><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
 <section id="panel" aria-live="polite"></section>
-<div id="evsheet" class="hidden" role="dialog" aria-modal="true"><div class="card"></div></div>
+<div id="evsheet" class="hidden" role="dialog" aria-modal="true"><div class="rock"><div class="peek up" aria-hidden="true"></div><div class="card" aria-live="polite"></div><div class="peek down" aria-hidden="true"></div></div></div>
 
 <div id="addsheet" class="hidden" role="dialog" aria-modal="true" aria-label="New event"></div>
+<div id="confirm" class="hidden"></div>
 
 <button id="info" class="round" aria-label="How to use the wheel" aria-controls="hint"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".5" style="fill:currentColor"/></svg></button>
-<div id="hint" class="hidden" role="dialog" aria-label="How to use the wheel"><button class="x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button>Drag the wheel round to move through days; flick to let it spin.<br>Scroll sideways to turn it, pinch or scroll up and down to zoom.<br>Keys: ← → day · ↑ ↓ zoom · T today<br>Tap an event for details; hold it to open it in your calendar.</div>
+<div id="hint" class="hidden" role="dialog" aria-label="How to use the wheel"><button class="x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button>Drag the wheel round to move through days; flick to let it spin.<br>Scroll sideways to turn it, pinch or scroll up and down to zoom.<br>Keys: ← → day · ↑ ↓ zoom · T today<br>Tap an event for details; scroll there for the previous or next event. Hold an event to open it in your calendar.</div>
 <button id="expand" class="round" aria-label="Full screen" hidden><svg viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>
 <p id="embednote" role="status" hidden></p>
 <section id="settings" class="hidden"></section>

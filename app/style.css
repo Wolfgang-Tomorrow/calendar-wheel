@@ -52,10 +52,10 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #stage .hl{font-size:36px;fill:var(--accent);font-weight:500}
 #selday{fill:none;stroke:var(--accent);stroke-width:2}
 /* lens: glass over the selected day (magnifies the wheel beneath, bright rim, soft shadow) */
-#lens{position:absolute;left:0;top:0;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;display:none;place-items:center;align-content:center;pointer-events:none;z-index:3;overflow:hidden;isolation:isolate;
+#lens{position:absolute;left:0;top:0;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;display:grid;visibility:hidden;opacity:0;transition:opacity .25s,visibility .25s;place-items:center;align-content:center;pointer-events:none;z-index:3;overflow:hidden;isolation:isolate;
   -webkit-backdrop-filter:blur(3px) saturate(1.8);backdrop-filter:blur(3px) saturate(1.8);
   box-shadow:0 8px 22px rgba(0,0,0,.20),0 1px 3px rgba(0,0,0,.12),inset 0 0 0 .6px rgba(255,255,255,.75),inset 0 1.5px 1px rgba(255,255,255,.95),inset 0 -2px 3px rgba(0,0,0,.08),inset 0 0 10px rgba(255,255,255,.45)}
-#lens.on{display:grid}
+#lens.on{visibility:visible;opacity:1;transition-duration:.12s}
 #lens .mag{position:absolute;inset:0;z-index:-2;filter:blur(.7px) saturate(1.3);opacity:.85}
 #lens::before{content:'';position:absolute;inset:0;z-index:-1;border-radius:50%;background:radial-gradient(120% 80% at 30% 12%,rgba(255,255,255,.75),rgba(255,255,255,.12) 45%,rgba(255,255,255,0) 60%),radial-gradient(80% 60% at 70% 100%,rgba(255,255,255,.35),rgba(255,255,255,0) 70%),rgba(255,255,255,.28)}
 :root[data-mode=dark] #lens::before{background:radial-gradient(120% 80% at 30% 12%,rgba(255,255,255,.35),rgba(255,255,255,.05) 45%,rgba(255,255,255,0) 60%),rgba(20,22,26,.35)}
@@ -145,7 +145,7 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #settings input:not([type=checkbox]):focus{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok)}
 #settings .add{margin-top:8px}#settings summary{min-height:44px;display:flex;align-items:center;color:var(--accent);cursor:pointer}
 #settings .err{color:var(--accent)}
-@media (prefers-reduced-motion:reduce){#panel,#settings,#evsheet .card{transition:none}}
+@media (prefers-reduced-motion:reduce){#panel,#settings,#evsheet .rock{transition:none}}
 
 /* ---- wide screens: Mac full screen, iPad landscape */
 body.wide #stage{cursor:grab}body.wide #stage:active{cursor:grabbing}
@@ -175,13 +175,23 @@ body.wide #hint{padding:8px 12px;border-radius:12px;background:var(--panel);bord
 #panel [data-ev]{cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #evsheet{position:absolute;inset:0;z-index:8;background:rgba(0,0,0,.22);display:grid;place-items:center;padding:20px;transition:opacity .2s}
 #evsheet.hidden{opacity:0;pointer-events:none}
-#evsheet .card{width:min(420px,100%);max-height:80%;overflow:auto;background:var(--bg);color:var(--ink);border-radius:20px;padding:20px 20px 16px;box-shadow:0 20px 60px rgba(0,0,0,.3);transition:transform .2s}
-#evsheet.hidden .card{transform:translateY(10px)}
+#evsheet .rock{position:relative;width:min(420px,100%)}
+#evsheet .card{position:relative;z-index:1;max-height:76vh;max-height:76dvh;overflow:auto;overscroll-behavior:contain;background:var(--bg);color:var(--ink);border-radius:20px;padding:20px 20px 16px;box-shadow:0 20px 60px rgba(0,0,0,.3);}
+#evsheet.hidden .rock{transform:translateY(10px)}
+#evsheet .rock{transition:transform .2s}
 #evsheet h2{margin:0 0 6px;font-size:22px;font-weight:600;line-height:1.25}
 #evsheet .when{color:var(--soft);margin:0 0 12px;font-size:15px}
 #evsheet dl{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:0 0 14px;font-size:15px}
 #evsheet dt{color:var(--soft)}#evsheet dd{margin:0;overflow-wrap:anywhere}
-#evsheet .desc{white-space:pre-wrap;font-size:15px;margin:0 0 14px;max-height:40vh;overflow:auto}
+#evsheet .desc{white-space:pre-wrap}
+#evsheet .why{color:var(--soft);font-size:14px;margin:0 0 12px}
+#evsheet .hd{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}#evsheet .hd h2{padding-top:3px;overflow-wrap:anywhere;min-width:0}
+#evsheet .hd .x{flex:none;width:44px;height:44px;margin:-8px -8px 0 0;border:0;border-radius:50%;background:none;color:var(--soft);display:grid;place-items:center;cursor:pointer}
+#evsheet .hd .x svg{width:22px;height:22px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round}
+#evsheet .peek{position:absolute;left:50%;transform:translateX(-50%);max-width:100%;box-sizing:border-box;padding:9px 16px;border-radius:999px;font-size:14px;color:var(--soft);background:var(--glass-thick);box-shadow:var(--glass-shadow),inset 0 0 0 .6px var(--glass-hi);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;pointer-events:none;transition:opacity .12s}
+#evsheet .peek b{color:var(--ink);font-weight:600}
+#evsheet .peek.up{top:-4px}#evsheet .peek.down{bottom:-4px}
+#evsheet .peek.ready{box-shadow:var(--glass-shadow),inset 0 0 0 1.5px #1fbf4a}
 #evsheet a{color:var(--accent)}
 #evsheet .acts{display:flex;gap:10px}
 #evsheet .acts button{flex:1;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit}
@@ -227,16 +237,16 @@ body.wide #scrim{background:rgba(0,0,0,.08);-webkit-backdrop-filter:blur(2px);ba
 #evsheet .acts .go{color:#169c3b;box-shadow:var(--glass-shadow),inset 0 0 0 1.5px #1fbf4a,inset 0 1.2px 1px var(--glass-hi)}
 #panel .dh .lk .n{display:inline-block;min-width:1.35em;font-variant-numeric:tabular-nums}
 #panel .dh .lk .n{min-width:1.25em;margin-right:.3em;text-align:right}
-/* help: ⓘ top right of the wheel area opens a glass card with a close × (wide screens only) */
+/* help: ⓘ top left of the wheel area opens a glass card with a close × (wide screens only) */
 #info{display:none}
-body.wide #info{display:grid;top:18px;right:calc(min(420px,32vw) + 36px)}
-body.wide #hint{top:82px;bottom:auto;right:calc(min(420px,32vw) + 36px);z-index:4;max-width:320px;padding:14px 46px 14px 16px;text-align:left;font-size:13.5px;color:var(--ink);pointer-events:auto;transition:opacity .2s,transform .2s}
+body.wide #info{display:grid;top:18px;left:24px}
+body.wide #hint{top:82px;bottom:auto;right:auto;left:24px;z-index:4;max-width:320px;padding:14px 46px 14px 16px;text-align:left;font-size:13.5px;color:var(--ink);pointer-events:auto;transition:opacity .2s,transform .2s}
 body.wide #hint.hidden{opacity:0;transform:translateY(-6px);pointer-events:none}
 #hint .x{position:absolute;top:8px;right:8px;width:30px;height:30px;border:0;border-radius:50%;padding:0;display:grid;place-items:center;background:rgba(127,127,127,.14);color:var(--ink);cursor:pointer}
 #hint .x svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 @media (hover:hover){#hint .x:hover{background:rgba(127,127,127,.26)}}
 #hint .x:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-/* new event: + beside the gear opens a glass form, near the top so the
+/* new event: + opens a glass form, near the top so the
    phone keyboard doesn't cover it */
 .round[hidden]{display:none}
 #addsheet{position:absolute;inset:0;z-index:8;display:grid;justify-items:center;align-items:start;padding:calc(env(safe-area-inset-top) + 16px) 16px 16px;background:rgba(0,0,0,.12);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);transition:opacity .2s;--ok-soft:#b9e2b0;--ok:#1fbf4a}
@@ -260,13 +270,33 @@ body.wide #addsheet{align-items:center}
 #addsheet .acts button{flex:1;min-height:46px;border:0;border-radius:999px;background:var(--glass);color:var(--ink);font:inherit;box-shadow:var(--glass-shadow),inset 0 0 0 .6px var(--glass-hi),inset 0 1.2px 1px var(--glass-hi);cursor:pointer}
 #addsheet .acts .go{color:#169c3b;box-shadow:var(--glass-shadow),inset 0 0 0 1.5px #1fbf4a,inset 0 1.2px 1px var(--glass-hi)}
 #addsheet .acts .go[disabled]{opacity:.5}
-#add{right:76px;bottom:max(6px,calc(env(safe-area-inset-bottom) - 16px))}
-body.wide #add{right:calc(min(420px,32vw) + 100px);bottom:10px}
+/* + at the wheel's top right; placeAdd() in app.js sets its height */
+#add{right:14px;top:6px;z-index:6}
+body.wide #add{right:calc(min(420px,32vw) + 36px)}
+#panel.beside .sub{margin-right:52px}
+/* date and time dials */
+#addsheet .dt input{display:none}
+#addsheet .dt input[hidden]+.dfield{display:none}
+.dfield{font:inherit;font-size:16px;color:var(--ink);background:transparent;border:1.5px solid var(--ok-soft);border-radius:10px;padding:6px 10px;min-height:44px;white-space:nowrap;font-variant-numeric:tabular-nums;cursor:pointer}
+.dfield[aria-expanded=true],.dfield:focus-visible{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok);outline:none}
+.dials{padding:8px 0 10px;border-bottom:1px solid var(--line)}
+.dials .pair{position:relative;display:grid;grid-template-columns:1.5fr 1fr;gap:8px}
+.dials .pair.time{grid-template-columns:1fr 1fr}
+.dials .pair::before{content:'';position:absolute;left:0;right:0;top:72px;height:36px;border-radius:10px;background:var(--wk);pointer-events:none}
+.dial{position:relative;height:180px;overflow-x:hidden;overflow-y:scroll;overscroll-behavior:contain;scroll-snap-type:y mandatory;touch-action:pan-y;scrollbar-width:none;padding:72px 0;border-radius:10px;outline:none;-webkit-mask-image:linear-gradient(transparent,#000 40%,#000 60%,transparent);mask-image:linear-gradient(transparent,#000 40%,#000 60%,transparent)}
+.dial::-webkit-scrollbar{display:none}
+.dial span{display:block;height:36px;line-height:36px;text-align:center;font-size:18px;color:var(--soft);white-space:nowrap;scroll-snap-align:center;font-variant-numeric:tabular-nums;cursor:pointer}
+.dial span.on{color:var(--ink);font-weight:600}
+.dial:focus-visible span.on{color:#169c3b}:root[data-mode=dark] .dial:focus-visible span.on{color:var(--ok)}
+.dials .dacts{display:flex;justify-content:space-between;margin-top:4px}
+.dials .dacts button{min-height:44px;padding:0 16px;border:0;background:none;color:#169c3b;font:inherit;font-weight:500;cursor:pointer}
+:root[data-mode=dark] .dials .dacts button{color:var(--ok)}
+.dials .dacts button:focus-visible{outline:2px solid var(--ok);outline-offset:-4px;border-radius:12px}
 /* split (Season zoom on the phone): header above the wheel, only the day list inside it */
 #panel.split h2{grid-template-columns:repeat(3,auto);justify-content:center;column-gap:.45em;line-height:1.15}
 #panel.split h2 .w{grid-column:1/-1;text-align:center}#panel.split h2 .y{text-align:left}
 #panel.split .sub{text-align:center}
-#panel.split .dlist{position:absolute;top:var(--ltop);left:var(--lside);right:var(--lside);bottom:0;margin:0}
+#panel.split .dlist{position:absolute;top:var(--ltop);left:var(--lleft);right:var(--lright);bottom:0;margin:0}
 
 /* inside a Claude chat (app/embed.js) */
 #expand,#embednote{display:none}
@@ -278,3 +308,24 @@ body.embed #embednote:not([hidden]){display:block;position:absolute;left:70px;ri
 body.embed #safe{height:var(--in-bottom,0px)}body.embed #safetop{height:var(--in-top,0px)}
 body.embed #today,body.embed #expand:not([hidden]){bottom:calc(6px + var(--in-bottom,0px))}
 body.embed #embednote:not([hidden]){bottom:calc(10px + var(--in-bottom,0px))}
+
+/* edit form extras and the confirmation popup */
+#addsheet .row input[type=text]{flex:1;min-width:0;max-width:75%}
+#addsheet .col{display:grid;gap:6px;padding:12px 0 0}
+#addsheet textarea{font:inherit;font-size:16px;color:var(--ink);background:transparent;border:1.5px solid var(--ok-soft);border-radius:10px;padding:8px 10px;resize:vertical;outline:none;width:100%;box-sizing:border-box}
+#addsheet textarea:focus{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok)}
+#addsheet .del{display:block;width:100%;min-height:44px;margin-top:10px;border:0;background:none;color:var(--accent);font:inherit;cursor:pointer}
+#addsheet .del[disabled]{opacity:.5}
+#confirm{position:absolute;inset:0;z-index:9;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.28);transition:opacity .15s}
+#confirm.hidden{opacity:0;pointer-events:none}
+#confirm .card{width:min(340px,100%);max-height:86%;overflow:auto;box-sizing:border-box;padding:20px;border-radius:28px;color:var(--ink);background:var(--bg);box-shadow:0 30px 80px rgba(0,0,0,.35),inset 0 0 0 .6px var(--glass-hi)}
+#confirm h2{margin:0 0 8px;font-size:20px;font-weight:600;line-height:1.25}
+#confirm p{margin:0 0 8px;font-size:15px;line-height:1.4;color:var(--soft);overflow-wrap:anywhere}
+#confirm .err{color:var(--accent)}#confirm .err:empty{display:none}
+#confirm .acts{display:grid;gap:8px;margin-top:14px}
+#confirm .acts button{min-height:46px;border:0;border-radius:999px;background:var(--glass);color:var(--ink);font:inherit;cursor:pointer;box-shadow:inset 0 0 0 1px var(--line)}
+#confirm .acts .go{color:#169c3b;box-shadow:inset 0 0 0 1.5px #1fbf4a}
+#confirm .acts .danger{color:var(--accent);font-weight:600;box-shadow:inset 0 0 0 1.5px var(--accent)}
+#confirm .acts button[disabled]{opacity:.5}
+#confirm button:focus-visible,#evsheet button:focus-visible,#addsheet button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+body:has(#addsheet:not(.hidden)) #evsheet{opacity:0;pointer-events:none}

@@ -69,7 +69,7 @@ function startEmbed() {
       for (const e of list) { const c = last.calendars.find(x => x.id === e.cal); if (c) conns[c.conn].expanded[c.id.slice(c.conn.length + 1)].push(e); }
       const theme = set.theme, dir0 = set.dir, T = curT();
       Object.assign(set, last.prefs, { theme, hiddenCals: [], primaryCal: '' });   // already applied on the server
-      if (set.dir !== dir0) st.th = -set.dir * 360 * T;
+      if (set.dir !== dir0) { st.th = -set.dir * 360 * T; st.dx = dxOf(level); }
       account = { email: '', connections: [...seen.values()] };
       store = { state: {}, conns }; loaded = [a, b]; expandedFor = null; hubKey = '';
       expandEvents();

@@ -19,15 +19,17 @@ Screenshots use sample events.
 - **Spin through time:** drag the wheel round with one finger, or with the mouse on a Mac. Keep circling to spin forward or back. Flick and it keeps turning, slowing like a real dial; touch to stop. It always settles on a whole day and the hub follows as you go.
   One circle is 14 days at Day zoom, 49 at Week, 120 at Month, 240 at Season and a year at Year.
   Trackpad: two-finger sideways scroll turns it the same way (30 px per day at Day zoom, faster when zoomed out); keys ← →.
-- **Zoom:** pinch: every 35% spread or squeeze snaps one level (Day, Week, Fortnight, Month, Two months,
+- **Zoom:** with one finger, as in Apple Maps: double-tap the wheel, keep the finger down on the second tap and slide up to zoom in or down to zoom out, one level per 48 px. Or pinch: every 35% spread or squeeze snaps one level (Day, Week, Fortnight, Month, Two months,
   Season, Year; the phone starts at Week). On a Mac, pinch on the trackpad or scroll up and down; keys ↑ ↓. Zooming never pans or turns the wheel.
-- **Add an event (+):** title, all day or start and end time, and calendar, starting on the selected day. It is saved to iCloud, so it shows up in Apple Calendar too. Times are in the zone of the chosen place. The button appears once an iCloud account is connected; Google and iCal links are read-only.
+- **Add an event (+):** title, all day or start and end time, starting on the selected day, and calendar if more than one is visible and editable. Dates are picked on two dials, month and day, with a Today button; times on hour and minute dials, with Now. It is saved to iCloud, so it shows up in Apple Calendar too. Times are in the zone of the chosen place. The button sits at the wheel's top right and appears once an iCloud account is connected; Google and iCal links are read-only.
+- **Event popup:** tap an event for all its details: calendar, repeat, place, link, alerts, invitees and notes. Scroll up or down on it to roll to the previous or next event: a short scroll springs back, a longer one tips over, and the wheel turns along. Keys ↑ ↓ do the same.
+- **Edit and delete:** *Edit* in the popup changes the title, time, calendar, place and notes; *Delete event* is at the bottom of that form and asks first. For repeating events you choose this one or all (or, deleting, this and all later ones). Moving a series to another day, or changing its repeat rule or alerts, is done in Apple Calendar. Events in read-only calendars, Google and iCal links show details only.
 - **Detail panel:** the same at every zoom: week, month, season and year on top; sunrise, sunset, daylight and moon; official high and low water times from the Instituto Hidrográfico for the nearest station to the chosen place (Tavira uses Vila Real de Santo António), fetched through the site's public `/tides`; multi-day events, then the 3 days before and after with their events; the selected day is bold in a red box, and the panel follows as you spin.
 - **Header above the wheel:** at Season zoom on the phone the week, month, season, sun, moon, tides and ongoing events sit above the wheel, and only the day list scrolls inside it.
 - **Duplicates:** an event that is in several calendars (same start, and same title or event ID) shows once, from the *Primary calendar* chosen in settings, or else from the first calendar that has it.
 - **Past events:** on today or a later day, the wheel's arcs go back 30 days; turn to yesterday or earlier and all past events show.
 - **Buttons:** ◎ (lower left) jumps to today, ⚙ (lower right) opens settings. The detail panel is always open;
-  tap an event in it for details, hold it to open it in your calendar app. Events that last more than a day show as coloured arcs in the outermost ring, outside the days. Season names slide along their slice to stay on screen. Taps on the wheel do nothing. The panel takes the same gestures.
+  tap an event in it for details, hold it to open it in your calendar app. Events that last more than a day show as coloured arcs in the outermost ring, outside the days. Season names slide along their slice to stay on screen. Single taps on the wheel do nothing. The panel takes the same gestures, except double-tap and slide.
 
 ## Build
 ```sh
@@ -95,8 +97,9 @@ as above, output directory `site`, KV binding `CONNECTIONS`.
 - iCloud can't push changes to a web page, so the page syncs when it opens, every 15 minutes (or
   hourly, or only by hand, in settings) and on **Refresh now**. Nothing about events is stored on
   the server.
-- **New events** go through the server to iCloud and are not kept there. The API only writes to
-  calendars that iCloud lists for the person's own account, and never changes or deletes other events.
+- **New, changed and deleted events** go through the server to iCloud and are not kept there. The API only
+  writes to calendars that iCloud lists for the person's own account. An edit reads the event fresh, changes only
+  what was edited, and is refused if someone else changed it at that moment (`functions/_lib/editevent.js`).
 
 ## Claude and Duet
 The Worker is also a connector for Claude at `/mcp`, so Claude and Duet can show the wheel in the chat, list
@@ -118,7 +121,7 @@ No extra Cloudflare setup is needed: `/mcp`, `/oauth/*` and `/.well-known/*` mus
 
 ## API (functions/)
 `GET /api/me` · `POST /api/connections` (iCloud, Google secret iCal address, or any iCal link) · `DELETE /api/connections/:id` · `POST /api/sync` ·
-`POST /api/events` (add an event to an iCloud calendar) ·
+`POST`, `PUT`, `DELETE /api/events` (add, change, delete an event in an iCloud calendar) ·
 `GET /api/login` · `GET /api/logout` · `PUT /api/prefs` · `/api/assistants` · `/api/oauth/authorize`.
 For Claude: `/mcp`, `/oauth/register`, `/oauth/token`, `/.well-known/oauth-*`.
 Public, no sign-in: `GET /tides?port=21&start=YYYY-MM-DD` (one week of official tide times, cached a week).
