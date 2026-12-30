@@ -549,7 +549,7 @@ function render() {
   OVER.setAttribute('transform', WG.getAttribute('transform'));
   const sq = st.s < 1;
   if (sq) {
-    const right = set.dir < 0, half = on => ({ x: (on ? cx : cx - 5000) - .5, width: 5001 });
+    const right = set.dir < 0, half = on => ({ x: Math.round(cx) - (on ? 0 : 5000), width: 5000 });
     for (const [id, on] of [['sqkeep', !right], ['sqpress', right]]) for (const [k, v] of Object.entries(half(on))) $(id).firstElementChild.setAttribute(k, v);
     WG.parentElement.setAttribute('clip-path', 'url(#sqkeep)');
     $('sq').firstElementChild.setAttribute('transform', `translate(${cx} 0) scale(${st.s} 1) translate(${-cx} 0)`);
