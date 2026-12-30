@@ -399,8 +399,9 @@ def build_app(api: str | None) -> str:
     """
     app = HERE / "app"
     page = (app / "index.html").read_text()
-    ics = (HERE / "functions" / "_lib" / "ics.js").read_text().replace("export function", "function")
-    js = (app / "astro.js").read_text() + "\n" + ics + "\n" + (app / "app.js").read_text()
+    lib = HERE / "functions" / "_lib"
+    shared = "\n".join((lib / f).read_text().replace("export function", "function") for f in ("ics.js", "dups.js"))
+    js = "\n".join([(app / "astro.js").read_text(), shared, (app / "embed.js").read_text(), (app / "app.js").read_text()])
     return (page.replace("/*__CSS__*/", (app / "style.css").read_text())
                 .replace("/*__CFG__*/", "window.WHEEL_CFG=" + json.dumps({"api": api}) + ";")
                 .replace("/*__JS__*/", js))

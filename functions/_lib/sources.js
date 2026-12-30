@@ -172,3 +172,29 @@ export async function testConnection(conn) {
   await fetchIcs(conn, {});
   return 1;
 }
+
+// ---------------------------------------------------------------- reading a stretch of time (for /mcp)
+// Asks only for the days wanted, and keeps nothing. Returns [{ id, name, color, ics: [text] }].
+export async function readRange(conn, fromMs, toMs) {
+  if (conn.type !== 'caldav') {
+    const { text } = await fetchIcs(conn);
+    const pick = re => (text.match(re) || [])[1];
+    return [{ id: 'ics', name: (conn.label || pick(/^X-WR-CALNAME:(.*)$/m) || 'Calendar').trim(), color: pick(/^X-APPLE-CALENDAR-COLOR:(#[0-9a-fA-F]{6})/m) || null, ics: [trimFeed(text, fromMs, toMs)] }];
+  }
+  const cals = await caldavCalendars(conn);
+  const range = `<c:time-range start="${ymdCompact(fromMs)}" end="${ymdCompact(toMs)}"/>`;
+  return Promise.all(cals.map(async ({ id, name, color, url, readOnly }) => {
+    const r = await dav(conn, 'REPORT', url, 1, `<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT">${range}</c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`);
+    return { id, name, color, readOnly, ics: tags(r.text, 'calendar-data').map(unxml) };
+  }));
+}
+// A feed can hold years of events: drop the single ones that start far outside the range before parsing.
+function trimFeed(text, fromMs, toMs) {
+  const lo = ymdCompact(fromMs - 62 * 864e5).slice(0, 8), hi = ymdCompact(toMs + 2 * 864e5).slice(0, 8);
+  return text.split(/(?=^BEGIN:VEVENT)/m).filter((b, i) => {
+    if (!i || /^(RRULE|RECURRENCE-ID)/m.test(b)) return true;
+    const d = (b.match(/^DTSTART[^:\r\n]*:(\d{8})/m) || [])[1];
+    const e = (b.match(/^DTEND[^:\r\n]*:(\d{8})/m) || [])[1];
+    return !d || (d <= hi && ((e || d) >= lo));
+  }).join('');
+}

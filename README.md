@@ -45,7 +45,7 @@ Live at https://calendar-wheel.wolfgang-tomorrow.workers.dev. The Worker (`worke
 Builds deploys every push to `main`.
 
 `site/index.html` is generated and committed, so the deploy needs no Python. After changing
-anything in `app/` or `functions/_lib/ics.js`, rebuild it before committing:
+anything in `app/` or `functions/_lib/ics.js` or `dups.js`, rebuild it before committing:
 `python3 calendar_wheel.py --app --api /api -o site/index.html`
 
 The wheel is public. Calendar data is private: anyone can sign in (Cloudflare Access, email code)
@@ -98,10 +98,29 @@ as above, output directory `site`, KV binding `CONNECTIONS`.
 - **New events** go through the server to iCloud and are not kept there. The API only writes to
   calendars that iCloud lists for the person's own account, and never changes or deletes other events.
 
+## Claude and Duet
+The Worker is also a connector for Claude at `/mcp`, so Claude and Duet can show the wheel in the chat, list
+events, and add events with alerts to iCloud calendars ("remind me" becomes an alert that rings on the iPhone).
+They can't change or delete events.
+
+- **Connect:** in Claude, Customize › Connectors › Add custom connector, address
+  `https://calendar-wheel.wolfgang-tomorrow.workers.dev/mcp`. Sign in as on the wheel, then press Allow.
+- **Disconnect:** the wheel's settings › Connected assistants, or remove the connector in Claude.
+- **Privacy:** each person's Claude reaches only that person's calendars. The Worker is its own OAuth server
+  (`functions/_lib/oauth.js`): the consent page is under `/api`, behind Cloudflare Access; only Claude's own
+  callback addresses are accepted; tokens are sealed with a key derived from `ENCRYPTION_KEY`, and KV holds one
+  small record per connection. Events pass through to Claude when asked for and are not stored here.
+- The page saves its display settings (primary and hidden calendars, place, seasons) encrypted on the server,
+  so Claude shows the same wheel. `app/embed.js` runs the page inside the chat.
+- `/?date=2027-03-14&zoom=season` opens the wheel at a date and zoom.
+
+No extra Cloudflare setup is needed: `/mcp`, `/oauth/*` and `/.well-known/*` must stay outside Access.
+
 ## API (functions/)
 `GET /api/me` · `POST /api/connections` (iCloud, Google secret iCal address, or any iCal link) · `DELETE /api/connections/:id` · `POST /api/sync` ·
 `POST /api/events` (add an event to an iCloud calendar) ·
-`GET /api/login` · `GET /api/logout`.
+`GET /api/login` · `GET /api/logout` · `PUT /api/prefs` · `/api/assistants` · `/api/oauth/authorize`.
+For Claude: `/mcp`, `/oauth/register`, `/oauth/token`, `/.well-known/oauth-*`.
 Public, no sign-in: `GET /tides?port=21&start=YYYY-MM-DD` (one week of official tide times, cached a week).
 `functions/_lib/ics.js` reads iCalendar data and expands repeating events (RRULE, EXDATE, moved instances);
 the build also puts it in the page, which does the expanding on the device.

@@ -9,7 +9,7 @@ export async function onRequestGet({ request, waitUntil }) {
   const url = new URL(request.url);
   const port = Number(url.searchParams.get('port')), start = url.searchParams.get('start') || '';
   if (!PORTS.has(port) || !/^\d{4}-\d{2}-\d{2}$/.test(start)) return new Response(JSON.stringify({ error: 'bad port or start' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
-  const key = new Request(`https://tides.cache/${port}/${start}`);
+  const key = new Request(`https://tides.cache/v2/${port}/${start}`);
   const cache = caches.default;
   const hit = await cache.match(key);
   if (hit) return hit;
@@ -19,7 +19,7 @@ export async function onRequestGet({ request, waitUntil }) {
   // their times are UTC without a zone mark; PM = high water (preia-mar), BM = low water (baixa-mar)
   const tides = rows.filter(x => x.tide === 'PM' || x.tide === 'BM').map(x => ({ t: x.date.replace(' ', 'T') + 'Z', hi: x.tide === 'PM', h: x.height }));
   const res = new Response(JSON.stringify({ port, start, tides }), {
-    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=604800' },
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=604800', 'Access-Control-Allow-Origin': '*' },   // the wheel inside Claude asks too
   });
   waitUntil(cache.put(key, res.clone()));
   return res;
