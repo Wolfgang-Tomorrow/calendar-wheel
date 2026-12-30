@@ -19,7 +19,7 @@ Screenshots use sample events.
 - **Spin through time:** drag the wheel round with one finger, or with the mouse on a Mac. Keep circling to spin forward or back. Flick and it keeps turning, slowing like a real dial; touch to stop. It always settles on a whole day and the hub follows as you go.
   One circle is 14 days at Day zoom, 49 at Week, 120 at Month, 240 at Season and a year at Year.
   Trackpad: two-finger sideways scroll turns it the same way (30 px per day at Day zoom, faster when zoomed out); keys ← →.
-- **Zoom:** with one finger, as in Apple Maps: double-tap the wheel, keep the finger down on the second tap and slide up to zoom in or down to zoom out, one level per 48 px. Or pinch: every 35% spread or squeeze snaps one level (Day, Week, Fortnight, Month, Two months,
+- **Zoom:** with one finger, as in Apple Maps: double-tap anywhere on the wheel or the panel, keep the finger down on the second tap and slide up to zoom in or down to zoom out, one level per 48 px. Or pinch: every 35% spread or squeeze snaps one level (Day, Week, Fortnight, Month, Two months,
   Season, Year; the phone starts at Week). On a Mac, pinch on the trackpad or scroll up and down; keys ↑ ↓. Zooming never pans or turns the wheel.
 - **Add an event (+):** title, all day or start and end time, starting on the selected day, and calendar if more than one is visible and editable. Dates are picked on two dials, month and day, with a Today button; times on hour and minute dials, with Now. It is saved to iCloud, so it shows up in Apple Calendar too. Times are in the zone of the chosen place. The button sits at the wheel's top right and appears once an iCloud account is connected; Google and iCal links are read-only.
 - **Event popup:** tap an event for all its details: calendar, repeat, place, link, alerts, invitees and notes. Scroll up or down on it to roll to the previous or next event: a short scroll springs back, a longer one tips over, and the wheel turns along. Keys ↑ ↓ do the same.
@@ -29,7 +29,7 @@ Screenshots use sample events.
 - **Duplicates:** an event that is in several calendars (same start, and same title or event ID) shows once, from the *Primary calendar* chosen in settings, or else from the first calendar that has it.
 - **Past events:** on today or a later day, the wheel's arcs go back 30 days; turn to yesterday or earlier and all past events show.
 - **Buttons:** ◎ (lower left) jumps to today, ⚙ (lower right) opens settings. The detail panel is always open;
-  tap an event in it for details, hold it to open it in your calendar app. Events that last more than a day show as coloured arcs in the outermost ring, outside the days. Season names slide along their slice to stay on screen. Single taps on the wheel do nothing. The panel takes the same gestures, except double-tap and slide.
+  tap an event in it for details, hold it to open it in your calendar app. Events that last more than a day show as coloured arcs in the outermost ring, outside the days. Season names slide along their slice to stay on screen. Single taps on the wheel do nothing. The panel takes the same gestures; a tap there waits 0.3 s in case a second one follows.
 
 ## Build
 ```sh
