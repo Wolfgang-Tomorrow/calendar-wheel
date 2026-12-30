@@ -1,6 +1,7 @@
 // Reading one connection: an iCloud account over CalDAV, or an iCal (.ics) link.
-// Also saves new events to iCloud.
+// Also saves new, changed and deleted events to iCloud.
 import { buildEvent } from './newevent.js';
+import { editItem, deleteFromItem } from './editevent.js';
 
 
 const ICLOUD = 'https://caldav.icloud.com';
@@ -165,6 +166,46 @@ export async function createEvent(conn, calId, event) {
   if (!r.ok) throw new Error(`iCloud didn't save the event (${r.status})`);
   return { uid: ev.uid, href: dir(cal.id) + file, text: ev.text };
 }
+
+// Change or delete an event that is already in iCloud. `key` is its address from the last sync.
+// The item is read fresh, only what was asked is changed in it, and it is written back only if nobody
+// else changed it in between (If-Match). Returns { key, text }, or { key, deleted } when the item is gone.
+// `to`: another calendar of the account to move the item to.
+async function changeItem(conn, calId, key, change, to) {
+  if (!conn || conn.type !== 'caldav') throw new Error('Only events in iCloud calendars can be changed');
+  const slash = s => s.replace(/\/?$/, '/'), cals = await caldavCalendars(conn);
+  const cal = cals.find(c => c.id === calId), dest = to && to !== calId ? cals.find(c => c.id === to) : null, dir = slash(calId);
+  if (!cal || (to && to !== calId && !dest)) throw new Error('That calendar is no longer in your iCloud account');
+  for (const c of [cal, dest]) if (c && c.readOnly) throw new Error(`"${c.name}" is read-only`);
+  if (!key.startsWith(dir) || !/^[^/?#\\]+\.ics$/i.test(key.slice(dir.length))) throw new Error('That event is not in this calendar');
+  const file = key.slice(dir.length), url = slash(cal.url) + file, auth = { Authorization: basicAuth(conn) };
+  for (let attempt = 0; ; attempt++) {
+    const g = await fetch(url, { headers: auth });
+    if (g.status === 404 || g.status === 410) throw new Error('This event is no longer in iCloud. Refresh to see the current events.');
+    if (!g.ok) throw new Error(`iCloud didn't open the event (${g.status})`);
+    const was = await g.text(), text = change(was), etag = g.headers.get('ETag');
+    const headers = { ...auth, ...(etag && !etag.startsWith('W/') ? { 'If-Match': etag } : {}) };
+    if (dest) return moveItem(cal, dest, file, headers, text === was ? null : text, was);
+    const r = text === null ? await fetch(url, { method: 'DELETE', headers })
+      : await fetch(url, { method: 'PUT', body: text, headers: { ...headers, 'Content-Type': 'text/calendar; charset=utf-8' } });
+    if (r.status === 412 && attempt < 1) continue;             // changed on another device just now: start again from that
+    if (r.status === 403) throw new Error(`iCloud doesn't allow this change in "${cal.name}"`);
+    if (!r.ok && !(text === null && r.status === 404)) throw new Error(`iCloud didn't ${text === null ? 'delete' : 'save'} the event (${r.status})`);
+    return text === null ? { key, deleted: true } : { key, text };
+  }
+}
+async function moveItem(cal, dest, file, headers, text, was) {
+  const slash = s => s.replace(/\/?$/, '/'), url = slash(dest.url) + file, { 'If-Match': _, ...auth } = headers;
+  const m = await fetch(slash(cal.url) + file, { method: 'MOVE', headers: { ...headers, Destination: url, Overwrite: 'F' } });
+  if (!m.ok) throw new Error(m.status === 412 ? 'This event has changed in iCloud. Refresh and try again.' : `iCloud didn't move the event to "${dest.name}" (${m.status}). Nothing was changed.`);
+  if (text !== null) {
+    const r = await fetch(url, { method: 'PUT', body: text, headers: { ...auth, 'Content-Type': 'text/calendar; charset=utf-8' } });
+    if (!r.ok) throw new Error(`The event moved to "${dest.name}", but your other changes weren't saved (${r.status}). Close this, refresh and try again.`);
+  }
+  return { key: slash(dest.id) + file, text: text === null ? was : text };
+}
+export const updateEvent = (conn, calId, key, b) => changeItem(conn, calId, key, text => editItem(text, b), b.to ? String(b.to) : null);
+export const deleteEvent = (conn, calId, key, b) => changeItem(conn, calId, key, text => deleteFromItem(text, b));
 
 // Quick check when a connection is added
 export async function testConnection(conn) {

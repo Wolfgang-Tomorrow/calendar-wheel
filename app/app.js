@@ -219,7 +219,9 @@ function sharePrefs() {
 }
 try { prefsSent = localStorage.getItem('wheel.prefsSent') || ''; } catch (e) { /* storage unavailable */ }
 // ---- events live on the device (IndexedDB); a sync fetches only what changed
-let store = { state: {}, conns: {} }, expandedFor = null, syncing = false;
+// v: what parseCalendar keeps per event; a store from an older page is shown, then fetched again in full
+const STORE_V = 2;
+let store = { state: {}, conns: {}, v: STORE_V }, expandedFor = null, syncing = false;
 const idb = (() => {
   let db = null;
   const open = () => db || (db = new Promise((res, rej) => { const r = indexedDB.open('calendar-wheel', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
@@ -228,7 +230,8 @@ const idb = (() => {
 })();
 const storeKey = () => 'events:' + account.email;
 async function loadStore() {
-  store = (await idb.get(storeKey())) || { state: {}, conns: {} };
+  store = (await idb.get(storeKey())) || { state: {}, conns: {}, v: STORE_V };
+  if (store.v !== STORE_V) Object.assign(store, { state: {}, v: STORE_V });
   expandedFor = null; expandEvents();
 }
 // turn the stored items into day-by-day events for a few years around the cursor
@@ -244,12 +247,12 @@ function expandEvents() {
   for (const [cid, c] of Object.entries(store.conns)) for (const cal of c.calendars || []) {
     const id = cid + ':' + cal.id;
     calendars.push({ ...cal, id });
-    const vevents = Object.values((c.items || {})[cal.id] || {}).flat();
+    const vevents = Object.entries((c.items || {})[cal.id] || {}).flatMap(([k, vs]) => vs.map(v => { v._key = k; return v; }));   // _key: the item it came from
     for (const e of c.expanded ? c.expanded[cal.id] || [] : expand(vevents, from, to)) {   // inside Claude the server has expanded them
       const s = Date.parse(e.start), en = Date.parse(e.end);
       const d0 = e.allDay ? Math.round(s / DAY) : (p => dnOf(p.year, p.month - 1, p.day))(localParts(s));
       const d1 = e.allDay ? Math.round(en / DAY) - 1 : (p => dnOf(p.year, p.month - 1, p.day))(localParts(Math.max(s, en - 1)));
-      const ev = { ...e, s, en, cal: id, color: cal.color };
+      const ev = { ...e, s, en, d0, cal: id, color: cal.color };
       allEvents.push(ev);
       // multi-day only when it spans days AND lasts 36 hours or more; a shorter event that crosses
       // midnight (a late party, a night flight) stays a single-day event on the day it starts
@@ -260,7 +263,7 @@ function expandEvents() {
     }
   }
   markDuplicates();
-  events = map; built = null; draw(); paintPanel();
+  events = map; built = null; draw(); paintPanel(); refreshEvent();
   return n;
 }
 async function syncEvents(force) {
@@ -801,7 +804,7 @@ for (const el of [S, $('panel')]) {
   el.addEventListener('pointercancel', onUp);
 }
 document.addEventListener('gesturestart', e => e.preventDefault());
-document.addEventListener('touchmove', e => { if (!e.target.closest('#settings,#evsheet .card,#addsheet .card')) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', e => { if (!e.target.closest('#settings,#evsheet .card,#addsheet .card,#confirm .card')) e.preventDefault(); }, { passive: false });
 
 // taps on the wheel do nothing; in the detail panel a date opens that day
 function tap(x, y, src, target) {
@@ -844,8 +847,15 @@ $('panel').addEventListener('wheel', e => {
 }, { passive: false });
 
 addEventListener('keydown', e => {
-  if (e.target.closest('select,input')) return;
-  if (e.key === 'Escape') { closeSettings(); closeEvent(); closeAdd(); showHelp(false); }
+  if (!$('confirm').classList.contains('hidden')) { if (e.key === 'Escape') closeConfirm(); return; }
+  if (e.target.closest('select,input,textarea') || !$('addsheet').classList.contains('hidden')) return;
+  if (curEv) {                                // the details popup is up: the arrows roll through events
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); rollEvent(1); }
+    if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); rollEvent(-1); }
+    if (e.key === 'Escape') closeEvent();
+    return;
+  }
+  if (e.key === 'Escape') { closeSettings(); showHelp(false); }
   if (e.key === 'ArrowRight') step(1);
   if (e.key === 'ArrowLeft') step(-1);
   if (e.key === 'ArrowUp') zoomStep(1);
@@ -923,7 +933,7 @@ function attachDials(form) {
   };
   function show(inp, btn) {
     close();
-    if (document.activeElement && document.activeElement.matches('input')) document.activeElement.blur();   // put the keyboard away
+    if (document.activeElement && document.activeElement.matches('input,textarea')) document.activeElement.blur();   // put the keyboard away
     const box = document.createElement('div'), pair = document.createElement('div'), acts = document.createElement('div');
     box.className = 'dials'; pair.className = 'pair ' + inp.type; acts.className = 'dacts';
     acts.innerHTML = `<button type="button">${inp.type === 'date' ? 'Today' : 'Now'}</button><button type="button">Done</button>`;
@@ -1004,22 +1014,247 @@ function whenText(e) {
   const same = d(e.s) === d(e.en - 1);
   return same ? `${d(e.s)} · ${hhmm(e.s)}–${hhmm(e.en)}` : `${d(e.s)} ${hhmm(e.s)} – ${d(e.en)} ${hhmm(e.en)}`;
 }
-function showEvent(e) {
-  const cal = calendars.find(c => c.id === e.cal), conn = connOf(e);
-  const url = e.url && /^https?:\/\//i.test(e.url) ? e.url : null;
-  const card = $('evsheet').querySelector('.card');
-  card.innerHTML = `<h2>${sw(e)}${esc(e.title || '(no title)')}</h2><p class="when">${esc(whenText(e))}</p>
-    <dl>${cal ? `<dt>Calendar</dt><dd>${esc(cal.name)}${conn ? ` <small>(${conn.source === 'google' ? 'Google' : conn.type === 'caldav' ? 'iCloud' : 'iCal link'})</small>` : ''}</dd>` : ''}
-    ${e.location ? `<dt>Where</dt><dd><a href="https://maps.apple.com/?q=${encodeURIComponent(e.location)}" target="_blank" rel="noopener">${esc(e.location)}</a></dd>` : ''}
-    ${url ? `<dt>Link</dt><dd><a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a></dd>` : ''}</dl>
-    ${e.description ? `<p class="desc">${esc(e.description)}</p>` : ''}
-    <div class="acts">${embed && !(conn && conn.source === 'google') ? '' : '<button class="go">Open in calendar</button>'}<button class="x">Close</button></div>`;
-  if (card.querySelector('.go')) card.querySelector('.go').onclick = () => openInCalendar(e);
-  card.querySelector('.x').onclick = closeEvent;
-  $('evsheet').classList.remove('hidden');
+// Repeat rule in words
+function repeatText(rule) {
+  const x = Object.fromEntries(rule.split(';').map(v => v.split('='))), n = +x.INTERVAL || 1;
+  const unit = { DAILY: 'day', WEEKLY: 'week', MONTHLY: 'month', YEARLY: 'year' }[x.FREQ];
+  if (!unit) return 'Yes';
+  const D = { MO: 0, TU: 1, WE: 2, TH: 3, FR: 4, SA: 5, SU: 6 }, ord = { 1: 'first ', 2: 'second ', 3: 'third ', 4: 'fourth ', 5: 'fifth ', '-1': 'last ' };
+  const days = (x.BYDAY || '').split(',').map(v => v.match(/^([+-]?\d+)?(\w\w)$/)).filter(m => m && m[2] in D).map(m => (m[1] ? ord[+m[1]] || '' : '') + WD[D[m[2]]]);
+  const u = x.UNTIL && x.UNTIL.match(/^(\d{4})(\d\d)(\d\d)/);
+  return `Every ${n > 1 ? n + ' ' + unit + 's' : unit}${days.length ? ' on ' + (days.length > 1 ? days.slice(0, -1).join(', ') + ' and ' : '') + days[days.length - 1] : ''}`
+    + (u ? `, until ${fmt(dnOf(+u[1], u[2] - 1, +u[3]), { day: 'numeric', month: 'long', year: 'numeric' })}` : x.COUNT ? `, ${x.COUNT} times` : '');
 }
-function closeEvent() { $('evsheet').classList.add('hidden'); }
-$('evsheet').addEventListener('click', e => { if (e.target.id === 'evsheet') closeEvent(); });
+function alertText(a, e) {
+  if (typeof a === 'string') return `${new Date(a).toLocaleDateString('en-GB', { timeZone: place().tz, day: 'numeric', month: 'long' })} at ${hhmm(Date.parse(a))}`;
+  if (e.allDay && a % 1440) {                 // counted from midnight: say the clock time instead
+    const d = Math.ceil(a / 1440), t = d * 1440 - a, at = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+    return at + (d === 0 ? ' on the day' : d === 1 ? ' the day before' : d > 0 ? ` ${d} days before` : ` ${-d} days after`);
+  }
+  if (!a) return 'At the start';
+  const m = Math.abs(a), [n, u] = m % 10080 === 0 ? [m / 10080, 'week'] : m % 1440 === 0 ? [m / 1440, 'day'] : m % 60 === 0 ? [m / 60, 'hour'] : [m, 'minute'];
+  return `${n} ${u}${n > 1 ? 's' : ''} ${a > 0 ? 'before' : 'after'}`;
+}
+const REPLY = { ACCEPTED: 'accepted', DECLINED: 'declined', TENTATIVE: 'maybe', 'NEEDS-ACTION': 'no answer yet' };
+const webLinks = t => esc(t).replace(/https?:\/\/(?:(?!&lt;|&gt;|&quot;|&#39;)[^\s])+/g, u => { const [, a, z] = u.match(/^(.*?)([.,;:!?)\]]*)$/); return `<a href="${a}" target="_blank" rel="noopener">${a}</a>${z}`; });
+const sourceName = c => c.source === 'google' ? 'Google' : c.type === 'caldav' ? 'iCloud' : 'iCal link';
+// why this event can't be changed here, or '' if it can
+function lockedWhy(e) {
+  const cal = calendars.find(c => c.id === e.cal), conn = connOf(e);
+  if (embed || !conn || !cal) return 'Events can be changed on the wheel\'s own page.';
+  if (conn.type !== 'caldav') return `This calendar comes from ${conn.source === 'google' ? 'a Google link' : 'an iCal link'}, which can only be read.`;
+  if (cal.readOnly) return `"${cal.name}" is read-only in iCloud.`;
+  return e.key ? '' : 'Refresh your calendars to change this event.';
+}
+// other calendars holding the same event: they show it once this one is deleted or no longer matches
+const copiesOf = e => [...new Set(allEvents.filter(x => dups.has(x) && x.cal !== e.cal && x.allDay === e.allDay && x.s === e.s && (x.uid === e.uid || (x.title || '').trim().toLowerCase() === (e.title || '').trim().toLowerCase())).map(x => (calendars.find(c => c.id === x.cal) || {}).name))].filter(Boolean);
+
+let curEv = null, evHtml = '';                // the event in the popup
+const evSame = e => [e.cal, e.key, e.uid, e.rid || (e.uid && e.key ? '' : e.start)].join('|');
+function eventHtml(e) {
+  const cal = calendars.find(c => c.id === e.cal), conn = connOf(e), why = lockedWhy(e);
+  const url = e.url && /^https?:\/\//i.test(e.url) ? e.url : null;
+  const row = (t, d) => d ? `<dt>${t}</dt><dd>${d}</dd>` : '';
+  const person = p => esc(p.name) + (REPLY[p.status] ? ` <small>(${REPLY[p.status]})</small>` : '');
+  const people = e.people || [], alerts = e.alerts || [];
+  return `<div class="hd"><h2>${sw(e)}${esc(e.title || '(no title)')}</h2><button class="x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div><p class="when">${esc(whenText(e))}</p>
+    <dl>${row('Calendar', cal && esc(cal.name) + (conn ? ` <small>(${sourceName(conn)})</small>` : ''))}
+    ${row('Repeats', e.repeat && esc(repeatText(e.repeat)) + (e.moved ? ' <small>(this one was changed)</small>' : ''))}
+    ${row('Where', e.location && `<a href="https://maps.apple.com/?q=${encodeURIComponent(e.location)}" target="_blank" rel="noopener">${esc(e.location)}</a>`)}
+    ${row('Link', url && `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>`)}
+    ${row(alerts.length > 1 ? 'Alerts' : 'Alert', alerts.map(a => esc(alertText(a, e))).join('<br>'))}
+    ${row('Organizer', e.organizer && esc(e.organizer.name))}
+    ${row('Invited', people.map(person).join('<br>'))}
+    ${row('Status', e.status && e.status !== 'CONFIRMED' && esc(e.status[0] + e.status.slice(1).toLowerCase()))}
+    ${row('Notes', e.description && `<span class="desc">${webLinks(e.description)}</span>`)}</dl>
+    ${why ? `<p class="why">${esc(why)}</p>` : ''}
+    <div class="acts">${why ? '' : '<button class="edit go">Edit</button>'}${embed && !(conn && conn.source === 'google') ? '' : '<button class="open">Open in calendar</button>'}</div>`;
+}
+function paintEvent(e) {
+  const card = $('evsheet').querySelector('.card'), html = eventHtml(e);
+  curEv = e;
+  if (html === evHtml) return;
+  evHtml = html; card.innerHTML = html;
+  card.querySelector('.x').onclick = closeEvent;
+  const on = (q, fn) => { const b = card.querySelector(q); if (b) b.onclick = fn; };
+  on('.open', () => openInCalendar(curEv));
+  on('.edit', () => openEdit(curEv));
+}
+function showEvent(e) {
+  evHtml = ''; paintEvent(e);
+  $('evsheet').querySelector('.card').scrollTop = 0;
+  $('evsheet').setAttribute('aria-label', 'Event details');
+  $('evsheet').classList.remove('hidden'); shownAt = performance.now();
+  pull(0);
+}
+function closeEvent() { curEv = null; $('evsheet').classList.add('hidden'); }
+// after a sync or a new year of events, keep the popup on the same event; close it if the event is gone
+function refreshEvent() {
+  if (!curEv) return;
+  const k = evSame(curEv), e = allEvents.find(x => evSame(x) === k);
+  if (e) paintEvent(e); else if ($('addsheet').classList.contains('hidden')) closeEvent();
+}
+// the tap that opened the popup also ends in a click, which would land on whatever the popup put there
+let shownAt = 0;
+$('evsheet').addEventListener('click', e => { if (performance.now() - shownAt < 350) { e.preventDefault(); e.stopPropagation(); } }, true);
+$('evsheet').addEventListener('click', e => { if (!e.target.closest('.card')) closeEvent(); });
+
+// ---- rolling to the previous or next event, like a rocker switch: the card gives a little and springs
+// back, and only a longer pull tips it over. Scrolling on (finger up) = the next event.
+const ROLL_PX = 90, ROLL_WHEEL = 170;          // finger travel, or trackpad / wheel scroll, that tips it over
+let rolling = false;
+function neighbour(e, n) {
+  const from = oldestDn(), order = (a, b) => a.d0 - b.d0 || b.allDay - a.allDay || a.s - b.s || (a.title || '').localeCompare(b.title || '') || evSame(a).localeCompare(evSame(b));
+  let best = null;
+  for (const x of allEvents) {
+    if (x === e || !shown(x) || x.d0 < from || order(x, e) * n <= 0) continue;
+    if (!best || order(x, best) * n < 0) best = x;
+  }
+  return best;
+}
+// p: how far it is pulled, -1..1 = tips over; negative = towards the next event
+let peekN = 0, peekEv = null;
+function pull(p, ms = 0) {
+  const box = $('evsheet'), card = box.querySelector('.card'), n = p < 0 ? 1 : p > 0 ? -1 : 0;
+  if (n && (n !== peekN || !peekEv || peekEv.from !== curEv)) {
+    const x = neighbour(curEv, n), el = box.querySelector(n > 0 ? '.peek.down' : '.peek.up');
+    peekEv = { from: curEv, to: x };
+    el.innerHTML = x ? `<b>${esc(x.title || '(no title)')}</b> ${esc(fmt(x.d0, { weekday: 'short', day: 'numeric', month: 'short' }))}` : `No ${n > 0 ? 'later' : 'earlier'} events`;
+  }
+  peekN = n;
+  const end = n && !peekEv.to, q = Math.abs(p), dy = Math.sign(p) * 58 * (1 - Math.exp(-q * (end ? .5 : 1.1)));
+  card.style.transition = ms ? `transform ${ms}ms cubic-bezier(.3,1.5,.6,1)` : 'none';
+  card.style.transform = p ? `translateY(${dy.toFixed(1)}px)` : '';
+  for (const [q2, m] of [['.peek.up', -1], ['.peek.down', 1]]) {
+    const el = box.querySelector(q2);
+    el.style.opacity = m === n ? Math.min(1, q * 1.4) : 0;
+    el.classList.toggle('ready', m === n && !end && q >= 1);
+  }
+  return !!n && !end && q >= 1;
+}
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function rollEvent(n) {
+  if (rolling || !curEv) return;
+  const x = neighbour(curEv, n), card = $('evsheet').querySelector('.card');
+  if (!x) { pull(-n * .8, 90); setTimeout(() => { if (!rolling) pull(0, 220); }, 100); return; }
+  rolling = true;
+  if (navigator.vibrate) navigator.vibrate(8);
+  const slide = (y, o, ms, ease) => { card.style.transition = ms ? `transform ${ms}ms ${ease},opacity ${ms}ms` : 'none'; card.style.transform = y ? `translateY(${y}px)` : ''; card.style.opacity = o; };
+  for (const el of $('evsheet').querySelectorAll('.peek')) { el.style.opacity = 0; el.classList.remove('ready'); }
+  peekN = 0;
+  const arrive = () => {
+    if (!curEv) { slide(0, '', 0); rolling = false; return; }     // closed on the way
+    paintEvent(x); card.scrollTop = 0;
+    slide(calm() ? 0 : n * 130, calm() ? '' : 0, 0);
+    card.offsetHeight;                          // start the way in from there
+    slide(0, '', calm() ? 0 : 230, 'cubic-bezier(.2,1.25,.5,1)');
+    goTo(level, x.d0, 320);                     // the wheel turns along to that day
+    setTimeout(() => { rolling = false; }, calm() ? 0 : 200);
+  };
+  if (calm()) return arrive();
+  slide(-n * 150, 0, 120, 'ease-in');
+  setTimeout(arrive, 120);
+}
+(() => {
+  const card = $('evsheet').querySelector('.card');
+  // a long event scrolls by itself first; the rocker takes over from its top or bottom edge
+  const canScroll = down => down ? card.scrollTop + card.clientHeight < card.scrollHeight - 1 : card.scrollTop > 0;
+  let t = null;
+  card.addEventListener('touchstart', e => { t = e.touches.length === 1 && !rolling ? { x: e.touches[0].clientX, y: e.touches[0].clientY, mode: '' } : null; if (!t && !rolling) pull(0, 220); }, { passive: true });
+  card.addEventListener('touchmove', e => {
+    if (!t) { if (e.cancelable) e.preventDefault(); return; }
+    const dy = e.touches[0].clientY - t.y, dx = e.touches[0].clientX - t.x;
+    if (!t.mode) {
+      if (Math.hypot(dx, dy) < 6) return;
+      t.mode = Math.abs(dy) >= Math.abs(dx) && !canScroll(dy < 0) && e.cancelable ? 'rock' : 'scroll';
+    }
+    if (t.mode === 'rock') { e.preventDefault(); t.over = pull(dy / ROLL_PX); }
+  }, { passive: false });
+  const lift = ok => { const G = t; t = null; if (!G || G.mode !== 'rock' || !curEv) return; if (ok && G.over) rollEvent(peekN); else pull(0, 260); };
+  card.addEventListener('touchend', () => lift(true));
+  card.addEventListener('touchcancel', () => lift(false));
+  // trackpad and mouse wheel: no lift to wait for, so it tips over as soon as it is pulled far enough;
+  // then it waits for the scroll to run out (or a clear new push) before it can move again
+  let acc = 0, idle = null, spent = false, last = 0, since = 0, own = false, seen = 0;
+  $('evsheet').addEventListener('wheel', e => {
+    if (e.ctrlKey) return e.preventDefault();
+    const d = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+    // a pause starts a new scroll; judged by when the events happened, as a busy page handles them late
+    if (e.timeStamp - seen > 220) { acc = 0; spent = own = false; last = 0; }
+    seen = e.timeStamp;
+    clearTimeout(idle);
+    idle = setTimeout(() => { acc = 0; if (curEv && !rolling) pull(0, 260); }, 220);
+    if (spent) {
+      const push = e.timeStamp - since > 450 && Math.abs(d) > last * 1.6 + 12;
+      last = Math.abs(d);
+      e.preventDefault();
+      if (!push || rolling) return;
+      spent = false; acc = 0;
+    }
+    if (!acc && canScroll(d > 0)) { own = true; return; }        // the card's own scrolling
+    e.preventDefault();
+    if (own || rolling || !curEv) return;                        // reached the edge in this same scroll: stop there
+    acc += d;
+    if (pull(-acc / ROLL_WHEEL)) { const n = peekN; spent = true; since = e.timeStamp; last = Math.abs(d); acc = 0; rollEvent(n); }
+  }, { passive: false });
+})();
+
+// ---- a small question on top of everything; each choice: { text, danger, go } or a plain Cancel
+function askFirst(title, text, choices) {
+  const box = $('confirm'), back = document.activeElement;
+  box.innerHTML = `<div class="card" role="alertdialog" aria-modal="true" aria-labelledby="c-t" aria-describedby="c-d"><h2 id="c-t">${esc(title)}</h2><div id="c-d">${text.filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('')}</div><p class="err" role="alert"></p>
+    <div class="acts">${choices.map((c, i) => `<button data-i="${i}" class="${c.danger ? 'danger' : 'go'}">${esc(c.text)}</button>`).join('')}<button class="x">Cancel</button></div></div>`;
+  box.classList.remove('hidden');
+  const all = [...box.querySelectorAll('button')], err = box.querySelector('.err');
+  let busy = false;
+  askClose = () => { if (busy) return; box.classList.add('hidden'); box.innerHTML = ''; if (back && back.isConnected) back.focus(); };
+  box.querySelector('.x').onclick = closeConfirm;
+  for (const b of box.querySelectorAll('[data-i]')) b.onclick = async () => {
+    const was = b.textContent;
+    busy = true; err.textContent = ''; b.textContent = choices[b.dataset.i].danger ? 'Deleting…' : 'Saving…'; for (const x of all) x.disabled = true;
+    try { await choices[b.dataset.i].go(); busy = false; closeConfirm(); }
+    catch (x) { busy = false; err.textContent = x.message; b.textContent = was; for (const y of all) y.disabled = false; }
+  };
+  box.onkeydown = e => {                      // Tab stays inside
+    if (e.key !== 'Tab') return;
+    const i = all.indexOf(document.activeElement);
+    e.preventDefault(); all[(i + (e.shiftKey ? -1 : 1) + all.length) % all.length].focus();
+  };
+  box.querySelector('.x').focus();
+}
+let askClose = () => {};
+function closeConfirm() { askClose(); }
+$('confirm').addEventListener('click', e => { if (e.target.id === 'confirm') closeConfirm(); });
+
+// Send a change or deletion to iCloud, then show the result at once; the next sync brings the same.
+async function changeEvent(method, e, body) {
+  const conn = connOf(e), cal = e.cal.slice(conn.id.length + 1);
+  let r;
+  try { r = await api('/events', { method, body: JSON.stringify({ connection: conn.id, calendar: cal, key: e.key, rid: e.rid, ...body }) }); }
+  catch (_) { throw new Error('Couldn\'t reach the server. Check your connection, or sign in again in settings, then try again.'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+  const c = store.conns[conn.id], items = c && (c.items[cal] = c.items[cal] || {});
+  if (items) {
+    if (j.deleted || j.key !== e.key) delete items[e.key];
+    if (j.text) (body.to ? c.items[body.to] = c.items[body.to] || {} : items)[j.key] = parseCalendar(j.text);
+    await idb.set(storeKey(), store);
+  }
+  return j;
+}
+const othersNote = e => (e.people || []).length ? 'Other people are on this event. iCloud may tell them about this.' : '';
+function copiesNote(e) { const c = copiesOf(e); return c.length ? `A copy in ${c.map(n => `"${n}"`).join(' and ')} stays, and will show on the wheel instead.` : ''; }
+function askDelete(e) {
+  const go = scope => async () => {
+    await changeEvent('DELETE', e, { scope });
+    closeAdd(); closeEvent();
+    expandedFor = null; expandEvents(); syncEvents(true);
+  };
+  const what = `"${e.title || '(no title)'}", ${whenText(e)}`;
+  if (e.repeat && e.rid) askFirst('Delete repeating event?', [what, copiesNote(e), othersNote(e), 'This can\'t be undone here.'], [
+    { text: 'Only this one', danger: true, go: go('one') }, { text: 'This and all later ones', danger: true, go: go('future') }, { text: 'All of them, past ones too', danger: true, go: go('all') }]);
+  else askFirst('Delete this event?', [what, copiesNote(e), othersNote(e), 'This can\'t be undone here.'], [{ text: 'Delete event', danger: true, go: go(e.rid ? 'one' : 'all') }]);
+}
 // A web page can't open one exact event in another app, so: Google events open Google Calendar on
 // that day; on iPhone, iPad and Mac the calshow: link opens Apple Calendar at the event's date and
 // time; anywhere else you get the event as an .ics file, which your calendar app opens.
@@ -1043,41 +1278,51 @@ function openInCalendar(e) {
 // ---------------------------------------------------------------- new event
 // Saved straight to iCloud. Google and iCal links are read-only, so only iCloud calendars are offered.
 const canAdd = () => !!account && account.connections.some(c => c.type === 'caldav');
+// calendars an event can go in: shown on the wheel and not read-only
 function writableCals() {
   const out = [];
   for (const c of account ? account.connections : []) if (c.type === 'caldav')
-    for (const cal of (store.conns[c.id] || {}).calendars || []) if (!cal.readOnly) out.push({ id: c.id + ':' + cal.id, conn: c.id, cal: cal.id, name: cal.name });
+    for (const cal of (store.conns[c.id] || {}).calendars || []) if (!cal.readOnly && !set.hiddenCals.includes(c.id + ':' + cal.id)) out.push({ id: c.id + ':' + cal.id, conn: c.id, cal: cal.id, name: cal.name });
   return out;
 }
-// the primary calendar, else the one used last, else the first one shown on the wheel
+// the primary calendar, else the one used last, else the first one
 function defaultCal(cals) {
   let last = null; try { last = localStorage.getItem('wheel.lastCal'); } catch (e) { /* ignore */ }
   const has = id => cals.find(c => c.id === id);
-  return has(set.primaryCal) || has(last) || cals.find(c => !set.hiddenCals.includes(c.id)) || cals[0];
+  return has(set.primaryCal) || has(last) || cals[0];
 }
 const isoDay = dn => new Date(dn * DAY).toISOString().slice(0, 10);
-function openAdd() {
-  const cals = writableCals(), sheet = $('addsheet');
-  if (!cals.length) {
-    sheet.innerHTML = '<div class="card"><h2>New event</h2><p class="note">Your iCloud calendars haven\'t loaded yet, or none of them can be changed. Try Refresh now in settings.</p><div class="acts"><button type="button" class="x">Close</button></div></div>';
+const NEW_TITLE = 'New Event';
+const openEdit = e => openAdd(e);
+function openAdd(old) {                      // old: the event to edit, or none for a new one
+  // an event can move to another calendar of the same iCloud account
+  const cals = writableCals().filter(c => !old || c.conn === connOf(old).id), sheet = $('addsheet');
+  sheet.setAttribute('aria-label', old ? 'Edit event' : 'New event');
+  if (!old && !cals.length) {
+    sheet.innerHTML = '<div class="card"><h2>New event</h2><p class="note">There is no calendar to add to: your iCloud calendars haven\'t loaded yet, are all switched off in settings, or can\'t be changed.</p><div class="acts"><button type="button" class="x">Close</button></div></div>';
     sheet.querySelector('.x').onclick = closeAdd; sheet.classList.remove('hidden');
     return;
   }
-  const def = defaultCal(cals), uid = crypto.randomUUID();     // one id per form: trying again can't save it twice
+  const def = old ? cals.find(c => c.id === old.cal) : defaultCal(cals), uid = crypto.randomUUID();     // one id per form: trying again can't save it twice
   // today: the next full hour; any other day: 9:00
   const now = localParts(Date.now()), isToday = selDn === dnOf(now.year, now.month - 1, now.day);
-  const t0 = selDn * DAY + (isToday ? Math.min(now.hour + 1, 23) : 9) * 36e5, iso = ms => new Date(ms).toISOString();
-  sheet.innerHTML = `<form class="card" novalidate><h2>New event</h2>
-    <input id="a-title" type="text" placeholder="Title" aria-label="Title" maxlength="300" autocomplete="off" enterkeyhint="done">
-    <label class="row"><span>All day</span><input id="a-all" type="checkbox"></label>
-    <div class="row"><span>Starts</span><span class="dt"><input id="a-d0" type="date" aria-label="Start date" value="${isoDay(selDn)}"><input id="a-t0" type="time" aria-label="Start time" value="${iso(t0).slice(11, 16)}"></span></div>
-    <div class="row"><span>Ends</span><span class="dt"><input id="a-d1" type="date" aria-label="End date" value="${iso(t0 + 36e5).slice(0, 10)}"><input id="a-t1" type="time" aria-label="End time" value="${iso(t0 + 36e5).slice(11, 16)}"></span></div>
-    <label class="row"><span>Calendar</span><select id="a-cal">${cals.map(c => `<option value="${esc(c.id)}"${c === def ? ' selected' : ''}>${esc(c.name)}${set.hiddenCals.includes(c.id) ? ' (hidden on the wheel)' : ''}</option>`).join('')}</select></label>
+  const iso = ms => new Date(ms).toISOString(), clock = ms => { const p = localParts(ms); return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute); };
+  const all0 = !!old && old.allDay, def0 = selDn * DAY + (isToday ? Math.min(now.hour + 1, 23) : 9) * 36e5;
+  // an all-day event switched to a set time starts at 9:00
+  const t0 = !old ? def0 : all0 ? old.s + 9 * 36e5 : clock(old.s), t1 = !old ? t0 + 36e5 : all0 ? old.en - DAY + 10 * 36e5 : clock(old.en);
+  sheet.innerHTML = `<form class="card" novalidate>${old ? '<h2>Edit event</h2>' : ''}
+    <input id="a-title" type="text" placeholder="Title" aria-label="Title" maxlength="300" autocomplete="off" enterkeyhint="done" value="${old ? esc(old.title === '(no title)' ? '' : old.title) : NEW_TITLE}">
+    <label class="row"><span>All day</span><input id="a-all" type="checkbox"${all0 ? ' checked' : ''}></label>
+    <div class="row"><span>Starts</span><span class="dt"><input id="a-d0" type="date" aria-label="Start date" value="${iso(t0).slice(0, 10)}"><input id="a-t0" type="time" aria-label="Start time" value="${iso(t0).slice(11, 16)}"></span></div>
+    <div class="row"><span>Ends</span><span class="dt"><input id="a-d1" type="date" aria-label="End date" value="${iso(t1).slice(0, 10)}"><input id="a-t1" type="time" aria-label="End time" value="${iso(t1).slice(11, 16)}"></span></div>
+    ${cals.length > 1 ? `<label class="row"><span>Calendar</span><select id="a-cal">${cals.map(c => `<option value="${esc(c.id)}"${c === def ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>` : ''}
+    ${old ? `<label class="row"><span>Where</span><input id="a-loc" type="text" maxlength="500" autocomplete="off" value="${esc(old.location || '')}"></label>
+    <label class="col"><span>Notes</span><textarea id="a-notes" rows="3" maxlength="5000">${esc(old.description || '')}</textarea></label>` : ''}
     <p class="note" id="a-note">Times are ${esc(place().name)} time.</p><p class="note err" id="a-err" role="alert"></p>
-    <div class="acts"><button type="submit" class="go">Add</button><button type="button" class="x">Cancel</button></div></form>`;
+    <div class="acts"><button type="submit" class="go">${old ? 'Save' : 'Add'}</button><button type="button" class="x">Cancel</button></div>${old ? '<button type="button" class="del">Delete event</button>' : ''}</form>`;
   const wall = i => Date.parse(`${$('a-d' + i).value}T${$('a-all').checked ? '00:00' : $('a-t' + i).value}Z`);
   // moving the start moves the end along, keeping the length
-  let len = 36e5;
+  let len = Math.max(0, all0 ? old.en - old.s - DAY : t1 - t0);
   const moved = () => { const s = wall(0); if (!isNaN(s)) { $('a-d1').value = iso(s + len).slice(0, 10); if (!$('a-all').checked) $('a-t1').value = iso(s + len).slice(11, 16); } };
   const ended = () => { const l = wall(1) - wall(0); if (l >= 0) len = l; };
   $('a-d0').onchange = $('a-t0').onchange = moved;
@@ -1087,17 +1332,20 @@ function openAdd() {
     $('a-t0').hidden = $('a-t1').hidden = $('a-note').hidden = all;
     if (!all && wall(1) <= wall(0)) { len = 36e5; moved(); } else ended();
   };
-  const form = sheet.querySelector('form');
+  $('a-t0').hidden = $('a-t1').hidden = $('a-note').hidden = all0;
+  const form = sheet.querySelector('form'), first = old && { s: wall(0), en: wall(1) };
+  if (old) form.querySelector('.del').onclick = () => askDelete(old);
   attachDials(form);
   form.querySelector('.x').onclick = closeAdd;
   form.oninput = () => { $('a-err').textContent = ''; };
   form.onsubmit = async e => {
     e.preventDefault();
     const err = m => { $('a-err').textContent = m; }, all = $('a-all').checked, s = wall(0), en = wall(1);
-    const title = $('a-title').value.trim(), cal = cals.find(c => c.id === $('a-cal').value);
+    const title = $('a-title').value.trim(), cal = $('a-cal') ? cals.find(c => c.id === $('a-cal').value) : def;
     if (!title) { err('Give the event a title.'); $('a-title').focus(); return; }
     if (isNaN(s) || isNaN(en)) return err('Check the date and time.');
     if (all ? en < s : en <= s) return err('The end must be after the start.');
+    if (old) return saveEdit(old, form, first, all, s, en, title, cal).catch(x => err(x.message));
     const go = form.querySelector('.go'), n = all ? 10 : 16;
     const saving = on => { go.disabled = on; go.textContent = on ? 'Saving…' : 'Add'; };
     saving(true); err('');
@@ -1119,11 +1367,55 @@ function openAdd() {
     } catch (x) { if (form.isConnected) { err(x.message); saving(false); } }
   };
   sheet.classList.remove('hidden');
-  $('a-title').focus();
+  if (old) return;
+  // the first thing typed replaces the default title; any other title keeps the cursor where you click
+  const t = $('a-title'), all = () => { if (t.value === NEW_TITLE) t.setSelectionRange(0, t.value.length); };
+  t.onfocus = t.onclick = all;
+  if (matchMedia('(pointer: fine)').matches) t.focus();     // on a phone this would bring the keyboard up
+}
+// Only what was changed is sent, so anything edited meanwhile on another device stays.
+async function saveEdit(old, form, first, all, s, en, title, cal) {
+  const n = all ? 10 : 16, iso = ms => new Date(ms).toISOString().slice(0, n), b = {};
+  const loc = $('a-loc').value.trim(), notes = $('a-notes').value.trim();
+  if (title !== old.title) b.title = title;
+  if (loc !== (old.location || '')) b.location = loc;
+  if (notes !== (old.description || '').trim()) b.notes = notes;
+  const moved = all !== old.allDay || s !== first.s || en !== first.en;
+  if (moved) Object.assign(b, { allDay: all, start: iso(s), end: iso(en), tz: place().tz });
+  const newCal = !!cal && cal.id !== old.cal;
+  if (newCal) b.to = cal.cal;
+  if (!Object.keys(b).length) return closeAdd();
+  const copies = copiesOf(old).map(n => `"${n}"`).join(' and '), copyNote = copies && `The copy in ${copies} won't change, and may show on the wheel too.`;
+  const save = scope => async () => {
+    const j = await changeEvent('PUT', old, { scope, ...b });
+    closeAdd();
+    curEv = null;                                // find it again below: its time may have changed
+    expandedFor = null; expandEvents();
+    const list = allEvents.filter(x => x.cal === (newCal ? cal.id : old.cal) && x.key === j.key && x.uid === old.uid);
+    const e = list.find(x => scope === 'one' && old.rid ? x.rid === old.rid : moved ? x.d0 === Math.floor(s / DAY) : x.s === old.s) || list[0];
+    if (e) { if (shown(e)) showEvent(e); else closeEvent(); if (moved) goTo(level, e.d0, 400); } else closeEvent();
+    syncEvents(true);
+  };
+  if (newCal && old.rid) {                      // a series sits in one calendar as a whole
+    if (moved && (all !== old.allDay || Math.floor(s / DAY) !== Math.floor(first.s / DAY)) || old.moved && Object.keys(b).length > 1) throw new Error('Changing the calendar applies to every event in the series, the other change to this one only. Save them one at a time.');
+    return askFirst('Move the whole series?', [`Every event in this series moves to "${cal.name}"${Object.keys(b).length > 1 ? ', with your other changes' : ''}.`, copyNote, othersNote(old)], [{ text: 'Move all of them', go: save('all') }]);
+  }
+  if (old.repeat && old.rid) {
+    // a whole series keeps its days here; an occurrence that was changed before no longer follows the series
+    const newDay = moved && (all !== old.allDay || Math.floor(s / DAY) !== Math.floor(first.s / DAY));
+    const oneOnly = old.moved ? 'This one was already changed separately from the others, so the change applies to it alone.' : newDay ? 'Moving it to another day, or to or from all day, applies to this one only.' : '';
+    return askFirst('Save repeating event', [oneOnly || 'Change only this one, or every one in the series?', copyNote, othersNote(old)],
+      [{ text: 'Only this one', go: save('one') }, ...(oneOnly ? [] : [{ text: 'All of them', go: save('all') }])]);
+  }
+  if (othersNote(old) || copyNote) return askFirst('Save changes?', [copyNote, othersNote(old)], [{ text: 'Save', go: save(old.rid ? 'one' : 'all') }]);
+  const go = form.querySelector('.go'), del = form.querySelector('.del');
+  go.disabled = del.disabled = true; go.textContent = 'Saving…';
+  try { await save(old.rid ? 'one' : 'all')(); }
+  finally { if (form.isConnected) { go.disabled = del.disabled = false; go.textContent = 'Save'; } }
 }
 function closeAdd() { $('addsheet').classList.add('hidden'); $('addsheet').innerHTML = ''; }
-$('add').addEventListener('click', openAdd);
-$('addsheet').addEventListener('keydown', e => { if (e.key === 'Escape') closeAdd(); });
+$('add').addEventListener('click', () => openAdd());
+$('addsheet').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); closeAdd(); } });
 
 // ---------------------------------------------------------------- tides
 // Official high and low water times from the Instituto Hidrográfico, for the nearest of its tide
