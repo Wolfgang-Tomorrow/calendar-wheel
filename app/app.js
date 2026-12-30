@@ -685,18 +685,18 @@ function render() {
 const HEAD_HW = 129;   // half the width of the header's widest line inside the wheel
 let panelShape = '', panelArc = null, panelCap = null, panelSplit = null;
 function shapePanel(cx, cy) {
-  const p = $('panel'), strip = on => document.documentElement.classList.toggle('paneltop', on);   // colours the strip behind the phone's clock
-  if (isWide()) { strip(false); if (panelShape) { p.removeAttribute('style'); p.classList.remove('oblong', 'split', 'solid', 'flat'); panelShape = ''; panelArc = panelCap = panelSplit = null; panelFade(); } return; }
+  const p = $('panel');
+  if (isWide()) { if (panelShape) { p.removeAttribute('style'); p.classList.remove('oblong', 'split'); panelShape = ''; panelArc = panelCap = panelSplit = null; panelFade(); } return; }
   const W = view.W, H = view.H;
   const rimR = R.rim * st.k, gap = 10;
-  let r = 0, solid = false;
+  let r = 0;
   panelArc = panelCap = panelSplit = null;
   const inR = R.seasonIn * st.k - 8, headTop = $('safetop').getBoundingClientRect().height + 10, headBot = cy - rimR - gap;
   if (level !== 'year' && inR > 140 && cy + inR < H - 60 && headBot - headTop >= 100) { r = inR; panelSplit = { big: headBot - headTop >= HEAD_BIG - 1 }; }
   else if (cy + rimR <= H - 4 && cy - rimR - gap > H * .3) panelCap = { cx, cy, r: rimR + gap };
   else for (const ring of [R.seasonIn, R.monthIn, R.dayIn]) {
     const rr = ring * st.k - 8, bottom = cy + rr;
-    if (rr > 110 && bottom > H * .34 && bottom < H - 120) { r = rr; solid = ring === R.dayIn; break; }
+    if (rr > 110 && bottom > H * .34 && bottom < H - 120) { r = rr; break; }
   }
   let key, css, oblong = false;
   // the area above the wheel, its lower edge hugging the rim
@@ -713,7 +713,7 @@ function shapePanel(cx, cy) {
     const circle = `M${(cx - r).toFixed(1)} ${cy.toFixed(1)}a${r.toFixed(1)} ${r.toFixed(1)} 0 1 1 ${(2 * r).toFixed(1)} 0a${r.toFixed(1)} ${r.toFixed(1)} 0 1 1 ${(-2 * r).toFixed(1)} 0Z`;
     key = `split ${Math.round(cy)} ${Math.round(r)} ${Math.round(cx)} ${Math.round(headTop)} ${Math.round(headBot)}`;
     css = { height: (cy + r) + 'px', maxHeight: 'none', clipPath: `path('${path}${circle}')`, padding: `${headTop.toFixed(0)}px 18px 0` };
-    p.style.setProperty('--disc', `circle ${r.toFixed(1)}px at ${cx.toFixed(1)}px ${cy.toFixed(1)}px`); p.style.setProperty('--ltop', (cy - r) + 'px'); p.style.setProperty('--lleft', (cx > r ? cx - r + 26 : 10) + 'px'); p.style.setProperty('--lright', Math.max(0, W - cx - r) + 10 + 'px');
+    p.style.setProperty('--ltop', (cy - r) + 'px'); p.style.setProperty('--lleft', (cx > r ? cx - r + 26 : 10) + 'px'); p.style.setProperty('--lright', Math.max(0, W - cx - r) + 10 + 'px');
   } else if (panelCap) {
     const { r: rg } = panelCap, { hp, path } = capPath(rg);
     key = `cap ${Math.round(hp)} ${Math.round(rg)} ${Math.round(cx)}`;
@@ -745,10 +745,6 @@ function shapePanel(cx, cy) {
     key = 'card';
     css = { height: '', maxHeight: '', clipPath: '', padding: '' };
   }
-  // at Season and Year zoom the header lies on the page itself, so no edge shows between it and the wheel
-  const flat = !!(panelSplit || panelCap);
-  strip(!oblong && !flat); p.classList.toggle('flat', flat);
-  p.classList.toggle('solid', solid);                   // it covers the dark month ring, which would show through the glass as a smear
   if (key !== panelShape) {
     Object.assign(p.style, css); p.classList.toggle('oblong', oblong); p.classList.toggle('split', !!panelSplit);
     panelShape = key; if (pBase !== null) paintPanel(); else panelFade();
