@@ -96,6 +96,7 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 #top.show{opacity:1}
 .round{position:absolute;z-index:4;width:50px;height:50px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--ink);display:grid;place-items:center;padding:0;box-shadow:0 2px 10px rgba(0,0,0,.08);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .round svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+#gear svg{width:26px;height:26px;stroke-width:1.5}
 .round:focus-visible,#panel button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 #settings :focus-visible{outline:2px solid var(--ok);outline-offset:2px}
 #gear{bottom:max(6px,calc(env(safe-area-inset-bottom) - 16px));right:14px;z-index:6}
@@ -414,7 +415,7 @@ body:has(#addsheet:not(.hidden)) #evsheet{opacity:0;pointer-events:none}
 </svg>
 <div id="lens" aria-hidden="true"><svg class="mag" width="56" height="56"><use href="#wheels"/></svg><span class="lw"></span><span class="ln"></span></div>
 <div id="top" aria-live="polite"></div>
-<button id="gear" class="round" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/><circle cx="12" cy="12" r="6.6"/></svg></button>
+<button id="gear" class="round" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.1"/><path d="M12 9.90L12 4M13.82 13.05L18.93 16M10.18 13.05L5.07 16"/><path stroke-width="1.64" stroke-linecap="butt" d="M12 4L12 1.30M14.74 4.48L15.66 1.95M17.14 5.87L18.88 3.80M18.93 8L21.27 6.65M19.88 10.61L22.54 10.14M19.88 13.39L22.54 13.86M18.93 16L21.27 17.35M17.14 18.13L18.88 20.20M14.74 19.52L15.66 22.05M12 20L12 22.70M9.26 19.52L8.34 22.05M6.86 18.13L5.12 20.20M5.07 16L2.73 17.35M4.12 13.39L1.46 13.86M4.12 10.61L1.46 10.14M5.07 8L2.73 6.65M6.86 5.87L5.12 3.80M9.26 4.48L8.34 1.95"/></svg></button>
 <button id="today" class="round" aria-label="Go to today"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.4"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/></svg></button>
 <button id="add" class="round" aria-label="Add event" hidden><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
 <section id="panel" aria-live="polite"></section>
@@ -1511,6 +1512,7 @@ function render() {
 //  - split: when there is room for the header above the wheel and a useful circle inside it (Season
 //    zoom), the header fills the top like the cap and only the day list sits inside the wheel.
 const HEAD_HW = 129;   // half the width of the header's widest line inside the wheel
+const FADE = 34;                      // px over which the day list fades out towards the ring around it
 let panelShape = '', panelArc = null, panelCap = null, panelSplit = null;
 function shapePanel(cx, cy) {
   const p = $('panel');
@@ -1519,11 +1521,11 @@ function shapePanel(cx, cy) {
   const rimR = R.rim * st.k, gap = 10;
   let r = 0;
   panelArc = panelCap = panelSplit = null;
-  const inR = R.seasonIn * st.k - 8, headTop = $('safetop').getBoundingClientRect().height + 10, headBot = cy - rimR - gap;
+  const inR = R.seasonIn * st.k - 2, headTop = $('safetop').getBoundingClientRect().height + 10, headBot = cy - rimR - gap;
   if (level !== 'year' && inR > 140 && cy + inR < H - 60 && headBot - headTop >= 100) { r = inR; panelSplit = { big: headBot - headTop >= HEAD_BIG - 1 }; }
   else if (cy + rimR <= H - 4 && cy - rimR - gap > H * .3) panelCap = { cx, cy, r: rimR + gap };
   else for (const ring of [R.seasonIn, R.monthIn, R.dayIn]) {
-    const rr = ring * st.k - 8, bottom = cy + rr;
+    const rr = ring * st.k - 2, bottom = cy + rr;
     if (rr > 110 && bottom > H * .34 && bottom < H - 120) { r = rr; break; }
   }
   let key, css, oblong = false;
@@ -1541,7 +1543,9 @@ function shapePanel(cx, cy) {
     const circle = `M${(cx - r).toFixed(1)} ${cy.toFixed(1)}a${r.toFixed(1)} ${r.toFixed(1)} 0 1 1 ${(2 * r).toFixed(1)} 0a${r.toFixed(1)} ${r.toFixed(1)} 0 1 1 ${(-2 * r).toFixed(1)} 0Z`;
     key = `split ${Math.round(cy)} ${Math.round(r)} ${Math.round(cx)} ${Math.round(headTop)} ${Math.round(headBot)}`;
     css = { height: (cy + r) + 'px', maxHeight: 'none', clipPath: `path('${path}${circle}')`, padding: `${headTop.toFixed(0)}px 18px 0` };
-    p.style.setProperty('--ltop', (cy - r) + 'px'); p.style.setProperty('--lleft', (cx > r ? cx - r + 26 : 10) + 'px'); p.style.setProperty('--lright', Math.max(0, W - cx - r) + 10 + 'px');
+    p.style.setProperty('--ltop', (cy - r) + 'px'); 
+    const half = Math.sqrt((r - FADE) ** 2 - 44 ** 2);   // the selected day's frame ends where the fade begins
+    p.style.setProperty('--lleft', Math.max(10, cx - half) + 'px'); p.style.setProperty('--lright', Math.max(10, W - cx - half) + 'px');
   } else if (panelCap) {
     const { r: rg } = panelCap, { hp, path } = capPath(rg);
     key = `cap ${Math.round(hp)} ${Math.round(rg)} ${Math.round(cx)}`;
@@ -2656,7 +2660,7 @@ function panelFade() {
   let ml = '', mr = '';
   if (panelArc && oblong) {
     const { cx, cy, r, sl, sr } = panelArc, q = L.parentElement.getBoundingClientRect(), top = L.getBoundingClientRect().top;
-    const dy = Math.min(r * .62, Math.abs((top + cy + r) / 2 - cy) + 22), half = Math.sqrt((r - 34) ** 2 - dy * dy);
+    const dy = Math.min(r * .62, Math.abs((top + cy + r) / 2 - cy) + 22), half = Math.sqrt((r - FADE) ** 2 - dy * dy);
     ml = Math.max(0, cx - half * sl - q.left).toFixed(0) + 'px'; mr = Math.max(0, q.right - cx - half * sr).toFixed(0) + 'px';
   }
   if (L.style.marginLeft !== ml) L.style.marginLeft = ml;
@@ -2667,7 +2671,7 @@ function panelFade() {
     // the bars stand far enough in that the curve doesn't cut them beside the selected day; in the small
     // circle at Season zoom further still, where the circle is taller, so more of each bar shows
     const dy = Math.min(r * .62, Math.abs((Math.max(b.top, cy - r) + cy + r) / 2 - cy) + 44), reach = rr => cx + sr * Math.sqrt(Math.max(0, (r - rr) ** 2 - dy * dy));
-    bi = Math.max(0, Math.round(b.right - reach(panelSplit ? 22 : 34)) + (panelSplit ? 24 : 0));
+    bi = Math.max(0, Math.round(b.right - (panelSplit ? reach(28) - 24 : reach(FADE))));
     if (oblong) {
       // beside the header, when a bar fits between it and the curve: then the outer bar runs up there
       const right = head + 5 + 26;
@@ -2686,8 +2690,10 @@ function fadeAt(el, b, top) {
   const px = v => v.toFixed(1) + 'px', at = [];          // layers: [image, position, size, how it joins the ones below]
   if (top && (panelArc || panelCap)) at.push(['linear-gradient(#0000, #000 16px)', '0 0', '100% 100%', 'intersect']);
   if (panelArc) {
-    const { cx, cy, r, sl = 1, sr = 1 } = panelArc, inWheel = panelSplit || $('panel').classList.contains('oblong'), x = cx - b.left, y = cy - b.top;
-    const g = (sx, gx) => `radial-gradient(${px(r * sx)} ${px(r)} at ${px(gx)} ${px(y)}, #000 ${((r - (inWheel ? 10 : 34)) / r * 100).toFixed(2)}%, #0000 ${((r - (inWheel ? 1 : 4)) / r * 100).toFixed(2)}%)`;
+    const { cx, cy, r, sl = 1, sr = 1 } = panelArc, x = cx - b.left, y = cy - b.top;
+    // an eased fade, not a line: words and bars thin out as they go behind the ring (the bars later than the words)
+    const len = top ? FADE : 22, soft = [[0, 1], [.2, .9], [.4, .65], [.6, .35], [.8, .1], [1, 0]].map(([p, o]) => `rgba(0,0,0,${o}) ${((r - len + p * (len - 1)) / r * 100).toFixed(2)}%`).join(',');
+    const g = (sx, gx) => `radial-gradient(${px(r * sx)} ${px(r)} at ${px(gx)} ${px(y)}, ${soft})`;
     if (sl === sr) at.push([g(1, x), '0 0', '100% 100%', 'add']);
     else at.push([g(sl, x), '0 0', `${px(x + .5)} 100%`, 'add'], [g(sr, 0), `${px(x)} 0`, '1000px 100%', 'add']);
   } else if (panelCap) {

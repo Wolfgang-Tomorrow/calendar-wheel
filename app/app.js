@@ -683,6 +683,7 @@ function render() {
 //  - split: when there is room for the header above the wheel and a useful circle inside it (Season
 //    zoom), the header fills the top like the cap and only the day list sits inside the wheel.
 const HEAD_HW = 129;   // half the width of the header's widest line inside the wheel
+const FADE = 34;                      // px over which the day list fades out towards the ring around it
 let panelShape = '', panelArc = null, panelCap = null, panelSplit = null;
 function shapePanel(cx, cy) {
   const p = $('panel');
@@ -691,11 +692,11 @@ function shapePanel(cx, cy) {
   const rimR = R.rim * st.k, gap = 10;
   let r = 0;
   panelArc = panelCap = panelSplit = null;
-  const inR = R.seasonIn * st.k - 8, headTop = $('safetop').getBoundingClientRect().height + 10, headBot = cy - rimR - gap;
+  const inR = R.seasonIn * st.k - 2, headTop = $('safetop').getBoundingClientRect().height + 10, headBot = cy - rimR - gap;
   if (level !== 'year' && inR > 140 && cy + inR < H - 60 && headBot - headTop >= 100) { r = inR; panelSplit = { big: headBot - headTop >= HEAD_BIG - 1 }; }
   else if (cy + rimR <= H - 4 && cy - rimR - gap > H * .3) panelCap = { cx, cy, r: rimR + gap };
   else for (const ring of [R.seasonIn, R.monthIn, R.dayIn]) {
-    const rr = ring * st.k - 8, bottom = cy + rr;
+    const rr = ring * st.k - 2, bottom = cy + rr;
     if (rr > 110 && bottom > H * .34 && bottom < H - 120) { r = rr; break; }
   }
   let key, css, oblong = false;
@@ -713,7 +714,9 @@ function shapePanel(cx, cy) {
     const circle = `M${(cx - r).toFixed(1)} ${cy.toFixed(1)}a${r.toFixed(1)} ${r.toFixed(1)} 0 1 1 ${(2 * r).toFixed(1)} 0a${r.toFixed(1)} ${r.toFixed(1)} 0 1 1 ${(-2 * r).toFixed(1)} 0Z`;
     key = `split ${Math.round(cy)} ${Math.round(r)} ${Math.round(cx)} ${Math.round(headTop)} ${Math.round(headBot)}`;
     css = { height: (cy + r) + 'px', maxHeight: 'none', clipPath: `path('${path}${circle}')`, padding: `${headTop.toFixed(0)}px 18px 0` };
-    p.style.setProperty('--ltop', (cy - r) + 'px'); p.style.setProperty('--lleft', (cx > r ? cx - r + 26 : 10) + 'px'); p.style.setProperty('--lright', Math.max(0, W - cx - r) + 10 + 'px');
+    p.style.setProperty('--ltop', (cy - r) + 'px'); 
+    const half = Math.sqrt((r - FADE) ** 2 - 44 ** 2);   // the selected day's frame ends where the fade begins
+    p.style.setProperty('--lleft', Math.max(10, cx - half) + 'px'); p.style.setProperty('--lright', Math.max(10, W - cx - half) + 'px');
   } else if (panelCap) {
     const { r: rg } = panelCap, { hp, path } = capPath(rg);
     key = `cap ${Math.round(hp)} ${Math.round(rg)} ${Math.round(cx)}`;
@@ -1828,7 +1831,7 @@ function panelFade() {
   let ml = '', mr = '';
   if (panelArc && oblong) {
     const { cx, cy, r, sl, sr } = panelArc, q = L.parentElement.getBoundingClientRect(), top = L.getBoundingClientRect().top;
-    const dy = Math.min(r * .62, Math.abs((top + cy + r) / 2 - cy) + 22), half = Math.sqrt((r - 34) ** 2 - dy * dy);
+    const dy = Math.min(r * .62, Math.abs((top + cy + r) / 2 - cy) + 22), half = Math.sqrt((r - FADE) ** 2 - dy * dy);
     ml = Math.max(0, cx - half * sl - q.left).toFixed(0) + 'px'; mr = Math.max(0, q.right - cx - half * sr).toFixed(0) + 'px';
   }
   if (L.style.marginLeft !== ml) L.style.marginLeft = ml;
@@ -1839,7 +1842,7 @@ function panelFade() {
     // the bars stand far enough in that the curve doesn't cut them beside the selected day; in the small
     // circle at Season zoom further still, where the circle is taller, so more of each bar shows
     const dy = Math.min(r * .62, Math.abs((Math.max(b.top, cy - r) + cy + r) / 2 - cy) + 44), reach = rr => cx + sr * Math.sqrt(Math.max(0, (r - rr) ** 2 - dy * dy));
-    bi = Math.max(0, Math.round(b.right - reach(panelSplit ? 22 : 34)) + (panelSplit ? 24 : 0));
+    bi = Math.max(0, Math.round(b.right - (panelSplit ? reach(28) - 24 : reach(FADE))));
     if (oblong) {
       // beside the header, when a bar fits between it and the curve: then the outer bar runs up there
       const right = head + 5 + 26;
@@ -1858,8 +1861,10 @@ function fadeAt(el, b, top) {
   const px = v => v.toFixed(1) + 'px', at = [];          // layers: [image, position, size, how it joins the ones below]
   if (top && (panelArc || panelCap)) at.push(['linear-gradient(#0000, #000 16px)', '0 0', '100% 100%', 'intersect']);
   if (panelArc) {
-    const { cx, cy, r, sl = 1, sr = 1 } = panelArc, inWheel = panelSplit || $('panel').classList.contains('oblong'), x = cx - b.left, y = cy - b.top;
-    const g = (sx, gx) => `radial-gradient(${px(r * sx)} ${px(r)} at ${px(gx)} ${px(y)}, #000 ${((r - (inWheel ? 10 : 34)) / r * 100).toFixed(2)}%, #0000 ${((r - (inWheel ? 1 : 4)) / r * 100).toFixed(2)}%)`;
+    const { cx, cy, r, sl = 1, sr = 1 } = panelArc, x = cx - b.left, y = cy - b.top;
+    // an eased fade, not a line: words and bars thin out as they go behind the ring (the bars later than the words)
+    const len = top ? FADE : 22, soft = [[0, 1], [.2, .9], [.4, .65], [.6, .35], [.8, .1], [1, 0]].map(([p, o]) => `rgba(0,0,0,${o}) ${((r - len + p * (len - 1)) / r * 100).toFixed(2)}%`).join(',');
+    const g = (sx, gx) => `radial-gradient(${px(r * sx)} ${px(r)} at ${px(gx)} ${px(y)}, ${soft})`;
     if (sl === sr) at.push([g(1, x), '0 0', '100% 100%', 'add']);
     else at.push([g(sl, x), '0 0', `${px(x + .5)} 100%`, 'add'], [g(sr, 0), `${px(x)} 0`, '1000px 100%', 'add']);
   } else if (panelCap) {
