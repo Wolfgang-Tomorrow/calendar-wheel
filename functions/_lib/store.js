@@ -22,22 +22,30 @@ async function aesKey(env, email) {
     base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
 
-export async function load(env, email) {
+async function read(env, email, kind) {
   need(env);
-  const raw = await env.CONNECTIONS.get('u:' + await userId(env, email));
-  if (!raw) return { connections: [], updated: 0 };
+  const raw = await env.CONNECTIONS.get(kind + await userId(env, email));
+  if (!raw) return null;
   const { iv, ct } = JSON.parse(raw);
   const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv), additionalData: enc.encode(email) }, await aesKey(env, email), unb64(ct));
   return JSON.parse(dec.decode(pt));
 }
-export async function save(env, email, data) {
+async function write(env, email, kind, data) {
   need(env);
-  data.updated = Date.now();
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(email) }, await aesKey(env, email), enc.encode(JSON.stringify(data)));
-  await env.CONNECTIONS.put('u:' + await userId(env, email), JSON.stringify({ iv: b64(iv), ct: b64(ct) }));
+  await env.CONNECTIONS.put(kind + await userId(env, email), JSON.stringify({ iv: b64(iv), ct: b64(ct) }));
+}
+
+export const load = async (env, email) => (await read(env, email, 'u:')) || { connections: [], updated: 0 };
+export async function save(env, email, data) {
+  data.updated = Date.now();
+  await write(env, email, 'u:', data);
   return data;
 }
+// Display settings have their own record, so saving them can never undo a calendar being added.
+export const loadPrefs = async (env, email) => (await read(env, email, 'p:')) || {};
+export const savePrefs = (env, email, prefs) => write(env, email, 'p:', prefs);
 
 // What the page may see about a connection: never the password or full link
 export function publicView(c) {

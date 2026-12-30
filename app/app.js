@@ -28,7 +28,7 @@ const CFG = window.WHEEL_CFG || { api: null };
 const DEFAULTS = { weekStart: 'mon', dir: -1, place: 'tavira', holidays: 'pt', usHolidays: true, seasons: 'astro', moon: true, weekend: true, theme: 'auto', refresh: 15, hiddenCals: [], primaryCal: '' };
 let set = { ...DEFAULTS };
 try { Object.assign(set, JSON.parse(localStorage.getItem('wheel.settings') || '{}')); } catch (e) { /* storage unavailable */ }
-const saveSettings = () => { try { localStorage.setItem('wheel.settings', JSON.stringify(set)); } catch (e) { /* ignore */ } };
+const saveSettings = () => { try { localStorage.setItem('wheel.settings', JSON.stringify(set)); } catch (e) { /* ignore */ } sharePrefs(); };
 const place = () => PLACES[set.place] || PLACES.lisbon;
 
 // ---------------------------------------------------------------- dates (dn = whole days since 1970-01-01)
@@ -205,9 +205,19 @@ async function loadAccount() {
     meError = !r.ok && j && j.error ? j.error : '';
   } catch (e) { account = null; meError = ''; }   // not signed in: Access redirects, which fetch can't follow
   if (!account) { events = {}; calendars = []; built = null; draw(); }
-  else await loadStore();      // show what the phone already has, before any network sync
+  else { sharePrefs(); await loadStore(); }      // show what the phone already has, before any network sync
   paintAccount();
 }
+// The server keeps a copy of these settings, so Claude shows the same wheel (functions/api/prefs.js).
+let prefsTimer = null, prefsSent = '';
+function sharePrefs() {
+  if (!CFG.api || !account) return;
+  const { theme, refresh, ...look } = set, body = JSON.stringify({ ...look, tz: place().tz });
+  if (body === prefsSent) return;
+  clearTimeout(prefsTimer);
+  prefsTimer = setTimeout(() => api('/prefs', { method: 'PUT', body }).then(r => { if (r.ok) { prefsSent = body; try { localStorage.setItem('wheel.prefsSent', body); } catch (e) { /* ignore */ } } }).catch(() => {}), 1500);
+}
+try { prefsSent = localStorage.getItem('wheel.prefsSent') || ''; } catch (e) { /* storage unavailable */ }
 // ---- events live on the device (IndexedDB); a sync fetches only what changed
 let store = { state: {}, conns: {} }, expandedFor = null, syncing = false;
 const idb = (() => {
@@ -235,7 +245,7 @@ function expandEvents() {
     const id = cid + ':' + cal.id;
     calendars.push({ ...cal, id });
     const vevents = Object.values((c.items || {})[cal.id] || {}).flat();
-    for (const e of expand(vevents, from, to)) {
+    for (const e of c.expanded ? c.expanded[cal.id] || [] : expand(vevents, from, to)) {   // inside Claude the server has expanded them
       const s = Date.parse(e.start), en = Date.parse(e.end);
       const d0 = e.allDay ? Math.round(s / DAY) : (p => dnOf(p.year, p.month - 1, p.day))(localParts(s));
       const d1 = e.allDay ? Math.round(en / DAY) - 1 : (p => dnOf(p.year, p.month - 1, p.day))(localParts(Math.max(s, en - 1)));
@@ -292,16 +302,7 @@ async function syncEvents(force) {
 // Calendars switched off in settings don't count, and repeats within one calendar are left alone.
 let allEvents = [], dups = new Set();
 function markDuplicates() {
-  dups = new Set();
-  const order = calendars.map(c => c.id).filter(id => !set.hiddenCals.includes(id));
-  if (order.includes(set.primaryCal)) order.unshift(...order.splice(order.indexOf(set.primaryCal), 1));
-  const rank = new Map(order.map((id, i) => [id, i])), seen = new Map();   // key -> calendar that shows it
-  for (const e of allEvents.filter(x => rank.has(x.cal)).sort((a, b) => rank.get(a.cal) - rank.get(b.cal))) {
-    const at = (e.allDay ? 'd' : 't') + e.s, title = (e.title || '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
-    const keys = [title && at + '|t|' + title, e.uid && at + '|u|' + e.uid].filter(Boolean);
-    if (keys.some(k => seen.has(k) && seen.get(k) !== e.cal)) dups.add(e);
-    else for (const k of keys) seen.set(k, e.cal);
-  }
+  dups = duplicateEvents(allEvents, calendarOrder(calendars.map(c => c.id), set.primaryCal, set.hiddenCals));   // functions/_lib/dups.js
 }
 const shown = e => !set.hiddenCals.includes(e.cal) && !dups.has(e);
 const eventsOn = dn => (events[dn] || []).filter(shown);
@@ -861,8 +862,8 @@ function showEvent(e) {
     ${e.location ? `<dt>Where</dt><dd><a href="https://maps.apple.com/?q=${encodeURIComponent(e.location)}" target="_blank" rel="noopener">${esc(e.location)}</a></dd>` : ''}
     ${url ? `<dt>Link</dt><dd><a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a></dd>` : ''}</dl>
     ${e.description ? `<p class="desc">${esc(e.description)}</p>` : ''}
-    <div class="acts"><button class="go">Open in calendar</button><button class="x">Close</button></div>`;
-  card.querySelector('.go').onclick = () => openInCalendar(e);
+    <div class="acts">${embed && !(conn && conn.source === 'google') ? '' : '<button class="go">Open in calendar</button>'}<button class="x">Close</button></div>`;
+  if (card.querySelector('.go')) card.querySelector('.go').onclick = () => openInCalendar(e);
   card.querySelector('.x').onclick = closeEvent;
   $('evsheet').classList.remove('hidden');
 }
@@ -873,6 +874,7 @@ $('evsheet').addEventListener('click', e => { if (e.target.id === 'evsheet') clo
 // time; anywhere else you get the event as an .ics file, which your calendar app opens.
 function openInCalendar(e) {
   const conn = connOf(e), t = ymd(Math.floor((e.s + (e.allDay ? 0 : 0)) / DAY));
+  if (embed) { if (conn && conn.source === 'google') embed.go(`https://calendar.google.com/calendar/r/day/${t.y}/${t.m + 1}/${t.d}`); return; }
   if (conn && conn.source === 'google') { window.open(`https://calendar.google.com/calendar/r/day/${t.y}/${t.m + 1}/${t.d}`, '_blank', 'noopener'); return; }
   if (/iPhone|iPad|Macintosh/.test(navigator.userAgent)) { location.href = 'calshow:' + Math.round(e.s / 1000 - 978307200); return; }
   const z = ms => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
@@ -983,7 +985,7 @@ function tideWeek(port, s0) {
   if (tideWeeks.has(key)) return tideWeeks.get(key);
   tideWeeks.set(key, 'loading');
   const d = new Date(s0 * DAY).toISOString().slice(0, 10);
-  fetch(`/tides?port=${port}&start=${d}`).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(j => {
+  fetch(`${CFG.site || ''}/tides?port=${port}&start=${d}`).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(j => {
     tideWeeks.set(key, j.tides.map(x => { const ms = Date.parse(x.t), p = localParts(ms); return { dn: dnOf(p.year, p.month - 1, p.day), ms, hi: x.hi }; }));
     hubKey = ''; draw();
   }).catch(() => { tideWeeks.set(key, 'error'); hubKey = ''; draw(); });
@@ -1000,7 +1002,7 @@ function tidesAround(port, dn) {      // the tide turns for dn-1 .. dn+1, or a s
 }
 function tideLine(dn) {
   const port = place().tide;
-  if (!CFG.api || !port) return '';                // the preview has no server to ask
+  if (!(CFG.api || CFG.site) || !port) return '';                // the preview has no server to ask
   const all = tidesAround(port, dn);
   if (all === 'loading') return 'Tide: loading…';
   if (all === 'error') return 'Tide: not available just now';
@@ -1179,12 +1181,13 @@ function paintAccount() {
       <label class="row"><span>Name</span><input id="clabel" placeholder="Home" maxlength="60"></label>
       <div id="f-caldav"><label class="row"><span>Apple ID</span><input id="cuser" type="email" autocomplete="off" placeholder="you@icloud.com"></label>
         <label class="row"><span>App-specific password</span><input id="cpass" type="password" autocomplete="new-password" placeholder="xxxx-xxxx-xxxx-xxxx"></label>
-        <p class="status">Make one at account.apple.com › Sign-In and Security › App-Specific Passwords. Never use your normal Apple password. It is stored encrypted and only used to read your calendars and to save events you add here.</p></div>
+        <p class="status">Make one at account.apple.com › Sign-In and Security › App-Specific Passwords. Never use your normal Apple password. It is stored encrypted and only used to read your calendars and to save events you add.</p></div>
       <div id="f-ics" hidden><label class="row"><span>Link</span><input id="curl" type="url" placeholder="webcal://…"></label></div>
       <div id="f-google" hidden><label class="row"><span>Secret address</span><input id="gurl" type="url" autocomplete="off" placeholder="https://calendar.google.com/calendar/ical/…"></label>
         <p class="status">On a computer, open calendar.google.com › ⚙ Settings › pick the calendar under "Settings for my calendars" › Integrate calendar › copy "Secret address in iCal format". Add each calendar you want separately. Keep the address private: anyone with it can read that calendar. It is stored encrypted. Google can take a few hours to update this feed.</p></div>
       <p class="status err" id="cerr"></p><button class="wide" id="cadd">Connect</button></details>
     <p class="status" id="evstatus">${esc(evStatus)}</p><button class="wide" id="syncnow">Refresh now</button>
+    <p class="status"><a href="${CFG.api}/assistants">Connected assistants</a>: let Claude or Duet use this calendar, or disconnect them.</p>
     <a class="wide btn" href="${CFG.api}/logout">Sign out</a>`;
   $('syncnow').onclick = () => syncEvents(true);
   $('ctype').onchange = () => { for (const t of ['caldav', 'ics', 'google']) $('f-' + t).hidden = $('ctype').value !== t; };
@@ -1215,11 +1218,16 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme
 function start() {
   applyTheme(); measure();
   selDn = todayDn(); level = 'month';
+  const q = new URLSearchParams(location.search);        // links from Claude: /?date=2027-03-14&zoom=season
+  if (/^\d{4}-\d{2}-\d{2}$/.test(q.get('date') || '') && !Number.isNaN(Date.parse(q.get('date')))) selDn = Math.round(Date.parse(q.get('date')) / DAY);
+  if (LEVELS.includes(q.get('zoom'))) level = q.get('zoom');
   st.k = kOf(level); st.th = thOf(snapTurn(level, selDn));
   render(); scheduleSync();
   if (location.search.includes('signedin')) history.replaceState(null, '', location.pathname);
   loadAccount().then(() => syncEvents(true));
 }
 addEventListener('resize', () => relayout(1));
+let embed = null;
 start();
+if (CFG.embed) embed = startEmbed();
 window.wheelState = () => ({ level, selDn, T: curT() });

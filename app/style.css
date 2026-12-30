@@ -267,3 +267,14 @@ body.wide #add{right:calc(min(420px,32vw) + 100px);bottom:10px}
 #panel.split h2 .w{grid-column:1/-1;text-align:center}#panel.split h2 .y{text-align:left}
 #panel.split .sub{text-align:center}
 #panel.split .dlist{position:absolute;top:var(--ltop);left:var(--lside);right:var(--lside);bottom:0;margin:0}
+
+/* inside a Claude chat (app/embed.js) */
+#expand,#embednote{display:none}
+body.embed #add,body.embed #gear,body.embed #info,body.embed #hint{display:none}
+body.embed #expand:not([hidden]){display:grid;right:14px;bottom:6px;z-index:6}
+body.embed.wide #expand:not([hidden]){right:calc(min(420px,32vw) + 36px);bottom:10px}
+body.embed #embednote:not([hidden]){display:block;position:absolute;left:70px;right:70px;bottom:10px;z-index:6;margin:0 auto;width:fit-content;max-width:100%;padding:8px 14px;border-radius:18px;background:var(--panel);border:1px solid var(--line);font-size:13.5px;text-align:center}
+/* room for Claude's own bars in full screen: #safe and #safetop are what the drawing code measures */
+body.embed #safe{height:var(--in-bottom,0px)}body.embed #safetop{height:var(--in-top,0px)}
+body.embed #today,body.embed #expand:not([hidden]){bottom:calc(6px + var(--in-bottom,0px))}
+body.embed #embednote:not([hidden]){bottom:calc(10px + var(--in-bottom,0px))}
