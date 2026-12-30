@@ -304,6 +304,11 @@ body.wide #add{right:calc(min(420px,32vw) + 36px)}
 #panel.split .sub{text-align:center}
 #panel.split .dlist{position:absolute;top:var(--ltop);left:var(--lleft);right:var(--lright);bottom:0;margin:0}
 
+/* day rows inside the small circles: a tighter time column leaves the width to the titles and the bars */
+#panel:is(.split,.oblong) .day li{gap:4px}#panel:is(.split,.oblong) .day li .k{width:45px;font-size:13px;line-height:21px}#panel:is(.split,.oblong) .day li .k:has(.to){font-size:12px}
+#panel:is(.split,.oblong) .day .sw{margin-right:5px}
+#panel .to::before{content:'to '}#panel:is(.split,.oblong) .to::before{content:'–'}
+
 /* inside a Claude chat (app/embed.js) */
 #expand,#embednote{display:none}
 body.embed #add,body.embed #gear,body.embed #info,body.embed #hint{display:none}

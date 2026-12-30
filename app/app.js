@@ -633,7 +633,7 @@ function shapePanel(cx, cy) {
     const circle = `M${(cx - r).toFixed(1)} ${cy.toFixed(1)}a${r.toFixed(1)} ${r.toFixed(1)} 0 1 1 ${(2 * r).toFixed(1)} 0a${r.toFixed(1)} ${r.toFixed(1)} 0 1 1 ${(-2 * r).toFixed(1)} 0Z`;
     key = `split ${Math.round(cy)} ${Math.round(r)} ${Math.round(cx)} ${Math.round(headTop)} ${Math.round(headBot)}`;
     css = { height: (cy + r) + 'px', maxHeight: 'none', clipPath: `path('${path}${circle}')`, padding: `${headTop.toFixed(0)}px 18px 0` };
-    p.style.setProperty('--ltop', (cy - r) + 'px'); p.style.setProperty('--lleft', Math.max(0, cx - r) + 18 + 'px'); p.style.setProperty('--lright', Math.max(0, W - cx - r) + 10 + 'px');
+    p.style.setProperty('--ltop', (cy - r) + 'px'); p.style.setProperty('--lleft', (cx > r ? cx - r + 26 : 10) + 'px'); p.style.setProperty('--lright', Math.max(0, W - cx - r) + 10 + 'px');
   } else if (panelCap) {
     const { r: rg } = panelCap, { hp, path } = capPath(rg);
     key = `cap ${Math.round(hp)} ${Math.round(rg)} ${Math.round(cx)}`;
@@ -1619,7 +1619,7 @@ function panelDay(d, row, dn, multiSet, lanes) {
   const on = lanes.filter(x => x.d0 <= d && d <= x.d1), bars = on.filter(x => x.lane < barMax());
   const t = ymd(d), hol = holOf(d), ev = eventsOn(d).filter(e => !multiSet.has(e)).sort((x, y) => (y.allDay - x.allDay) || x.s - y.s);
   const li = (e, k) => `<li data-ev="${evKey(e)}"><span class="k">${k}</span><span class="t">${sw(e)}${esc(e.title || '(no title)')}</span></li>`;
-  const rows = on.filter(x => x.lane >= barMax()).map(x => li(x.ev, 'to ' + fmt(x.d1, { day: 'numeric', month: 'short' }))).join('') + ev.map(e => li(e, e.allDay ? 'All day' : hhmm(e.s))).join('');
+  const rows = on.filter(x => x.lane >= barMax()).map(x => li(x.ev, '<span class="to"></span>' + fmt(x.d1, { day: 'numeric', month: 'short' }))).join('') + ev.map(e => li(e, e.allDay ? 'All day' : hhmm(e.s))).join('');
   return `<section class="day${d === dn ? ' cur' : ''}${d === todayDn() ? ' td' : ''}${t.wd >= 5 ? ' we' : ''}${bars.length ? ' hb' : ''}" data-day="${d}" style="grid-row:${row};--bars:${Math.max(0, ...bars.map(x => x.lane + 1))}">
     <div class="dh"><button class="lk" data-dn="${d}" data-lv="day"><span class="n">${t.d}</span>${WD[t.wd]}</button>${d === todayDn() ? '<span class="tag">Today</span>' : ''}${hol ? `<span class="hol">${esc(hol[0])}</span>` : ''}</div>
     ${rows ? `<ul>${rows}</ul>` : `<p class="none">${bars.length ? '&nbsp;' : 'No events'}</p>`}</section>`;
@@ -1722,11 +1722,12 @@ function panelFade() {
   if (L.style.marginLeft !== ml) L.style.marginLeft = ml;
   if (L.style.marginRight !== mr) L.style.marginRight = mr;
   if (panelArc) {
-    const b = L.getBoundingClientRect(), { cx, cy, r } = panelArc, fade = panelSplit ? 22 : 34;
-    // the bars stand far enough in that the curve doesn't cut them beside the selected day
+    const b = L.getBoundingClientRect(), { cx, cy, r } = panelArc, inWheel = panelSplit || $('panel').classList.contains('oblong'), fade = inWheel ? 10 : 34;
+    // the bars stand far enough in that the curve doesn't cut them beside the selected day; in the small
+    // circles further still, where the circle is taller, so more of each bar shows
     const dy = Math.min(r * .62, Math.abs((Math.max(b.top, cy - r) + cy + r) / 2 - cy) + 44);
-    bi = Math.max(0, Math.round(b.right - cx - Math.sqrt((r - fade) ** 2 - dy * dy)));
-    m = `linear-gradient(#0000, #000 16px), radial-gradient(circle ${r.toFixed(1)}px at ${(cx - b.left).toFixed(1)}px ${(cy - b.top).toFixed(1)}px, #000 ${(r - fade).toFixed(1)}px, #0000 ${(r - 4).toFixed(1)}px)`;
+    bi = Math.max(0, Math.round(b.right - cx - Math.sqrt((r - (panelSplit ? 22 : 34)) ** 2 - dy * dy)) + (panelSplit ? 24 : inWheel ? 16 : 0));
+    m = `linear-gradient(#0000, #000 16px), radial-gradient(circle ${r.toFixed(1)}px at ${(cx - b.left).toFixed(1)}px ${(cy - b.top).toFixed(1)}px, #000 ${(r - fade).toFixed(1)}px, #0000 ${(r - (inWheel ? 1 : 4)).toFixed(1)}px)`;
   } else if (panelCap) {
     const b = L.getBoundingClientRect(), { cx, cy, r } = panelCap;
     m = `linear-gradient(#0000, #000 16px), radial-gradient(circle ${(r + 40).toFixed(1)}px at ${(cx - b.left).toFixed(1)}px ${(cy - b.top).toFixed(1)}px, #0000 ${r.toFixed(1)}px, #000 ${(r + 34).toFixed(1)}px)`;
