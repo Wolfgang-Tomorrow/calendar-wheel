@@ -35,9 +35,7 @@ body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-to
 .mseg.cur{fill:#3a3d42}
 :root[data-mode=dark] .mseg.cur{fill:#5a5f67}
 #stage .mlab.cur{fill:#fff;font-weight:600}.holfill{fill:var(--hol)}.mseg{fill:var(--mseg)}
-.moon .rim{fill:#1f2740}.moon .disc{fill:#36415f}.moon .lit{fill:#ffd766}
-.moon.full .rim{fill:#a87a12}.moon.full .disc{fill:#ffd04a}.moon.full .sea{fill:#d69f27}
-:root[data-mode=dark] .moon.new .rim{fill:#8390b5}:root[data-mode=dark] .moon.new .disc{fill:#2a3350}
+#stage .moon .sky,.mag .moon .sky{fill:#14161a}:root[data-mode=dark] .moon .sky{stroke:#59616c;stroke-width:.8}
 #stage .dnum{font-size:13px;font-weight:500}#stage .dnum.we{fill:var(--soft)}#stage .dnum.hol{fill:var(--accent)}
 #stage .dnum.today{font-weight:700;text-decoration:underline}
 #stage .dwd{font-size:9px;fill:var(--faint)}

@@ -143,12 +143,9 @@ function phasesBetween(fromDn, toDn) {
   }
   return phaseCache.list.filter(p => p.dn >= fromDn && p.dn < toDn);
 }
-// Moon marks, drawn in a circle of radius 10: the new moon is a dark disc with a thin lit edge, the
-// full moon a golden disc with its grey seas. render() places, turns and sizes them.
-const MOON = {
-  0: '<circle class="rim" r="10"/><circle class="disc" r="8.8"/><path class="lit" d="M1.5,-8.7A8.8,8.8 0 0 1 1.5,8.7A10.6,10.6 0 0 0 1.5,-8.7Z"/>',
-  2: '<circle class="rim" r="10"/><circle class="disc" r="8.8"/><g class="sea"><circle cx="-2.6" cy="-2.8" r="3.3"/><circle cx="-4.6" cy="1.7" r="2.1"/><circle cx="2.6" cy="-4" r="1.7"/><circle cx="3" cy="4" r="1.5"/></g>',
-};
+// Moon marks, in a circle of radius 10: the full moon as a grey photo-like disc, the new moon as a thin
+// crescent on a dark disc of sky. The images (#moon0, #moon2) are in index.html; render() places, turns and sizes them.
+const MOON = { 0: '<circle class="sky" r="10"/><use href="#moon0"/>', 2: '<use href="#moon2"/>' };
 const PHASE = ['New moon', 'First quarter', 'Full moon', 'Last quarter'];
 function moonOn(dn) {
   const list = phasesBetween(dn - 40, dn + 40);
