@@ -336,3 +336,6 @@ body:has(#addsheet:not(.hidden)) #evsheet{opacity:0;pointer-events:none}
 .calapp i{font-style:normal;font-size:8px;line-height:10px;font-weight:600;color:#fff;background:#e5402f;text-transform:uppercase;letter-spacing:.03em}
 .calapp b{font-size:17px;line-height:21px;font-weight:500}
 .calapp:active span{opacity:.6}
+/* Cancel on the left, a third of the width; the action on the right */
+#addsheet .acts .x:not(:only-child){flex:1 1 0;min-width:0;padding:0 6px}#addsheet .acts .go{flex:2 1 0}
+#confirm .acts.two{grid-template-columns:1fr 2fr}

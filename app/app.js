@@ -1084,6 +1084,18 @@ function whenText(e) {
   const same = d(e.s) === d(e.en - 1);
   return same ? `${d(e.s)} · ${hhmm(e.s)}–${hhmm(e.en)}` : `${d(e.s)} ${hhmm(e.s)} – ${d(e.en)} ${hhmm(e.en)}`;
 }
+// Web links open in the browser. On the iPhone and iPad a wheel started from the Home Screen would show
+// them in a browser sheet of its own; a page can't ask for the default browser there, only for Safari
+// (x-safari-https, iOS 17 and later). Everywhere else a new tab does it. Map links are left to Apple Maps.
+const homeApp = (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches)
+  && (/iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1))
+  && +(navigator.userAgent.match(/(?:Version\/| OS )(\d+)/) || [])[1] >= 17;
+function openWeb(url) { if (homeApp) location.href = 'x-safari-' + url; else window.open(url, '_blank', 'noopener'); }
+if (homeApp) document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a[href^="http"]');
+  if (!a || e.defaultPrevented || a.hostname === 'maps.apple.com') return;
+  e.preventDefault(); openWeb(a.href);
+});
 // Repeat rule in words
 function repeatText(rule) {
   const x = Object.fromEntries(rule.split(';').map(v => v.split('='))), n = +x.INTERVAL || 1;
@@ -1276,7 +1288,7 @@ function rollEvent(n) {
 function askFirst(title, text, choices) {
   const box = $('confirm'), back = document.activeElement;
   box.innerHTML = `<div class="card" role="alertdialog" aria-modal="true" aria-labelledby="c-t" aria-describedby="c-d"><h2 id="c-t">${esc(title)}</h2><div id="c-d">${text.filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('')}</div><p class="err" role="alert"></p>
-    <div class="acts">${choices.map((c, i) => `<button data-i="${i}" class="${c.danger ? 'danger' : 'go'}">${esc(c.text)}</button>`).join('')}<button class="x">Cancel</button></div></div>`;
+    <div class="acts${choices.length > 1 ? '' : ' two'}">${choices.length > 1 ? '' : '<button class="x">Cancel</button>'}${choices.map((c, i) => `<button data-i="${i}" class="${c.danger ? 'danger' : 'go'}">${esc(c.text)}</button>`).join('')}${choices.length > 1 ? '<button class="x">Cancel</button>' : ''}</div></div>`;
   box.classList.remove('hidden');
   const all = [...box.querySelectorAll('button')], err = box.querySelector('.err');
   let busy = false;
@@ -1330,7 +1342,7 @@ function askDelete(e) {
 function openInCalendar(e) {
   const conn = connOf(e), t = ymd(Math.floor((e.s + (e.allDay ? 0 : 0)) / DAY));
   if (embed) { if (conn && conn.source === 'google') embed.go(`https://calendar.google.com/calendar/r/day/${t.y}/${t.m + 1}/${t.d}`); return; }
-  if (conn && conn.source === 'google') { window.open(`https://calendar.google.com/calendar/r/day/${t.y}/${t.m + 1}/${t.d}`, '_blank', 'noopener'); return; }
+  if (conn && conn.source === 'google') { openWeb(`https://calendar.google.com/calendar/r/day/${t.y}/${t.m + 1}/${t.d}`); return; }
   if (/iPhone|iPad|Macintosh/.test(navigator.userAgent)) { location.href = 'calshow:' + Math.round(e.s / 1000 - 978307200); return; }
   const z = ms => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
   const dd = ms => new Date(ms).toISOString().slice(0, 10).replace(/-/g, '');
@@ -1388,7 +1400,7 @@ function openAdd(old) {                      // old: the event to edit, or none 
     ${old ? `<label class="row"><span>Where</span><input id="a-loc" type="text" maxlength="500" autocomplete="off" value="${esc(old.location || '')}"></label>
     <label class="col"><span>Notes</span><textarea id="a-notes" rows="3" maxlength="5000">${esc(old.description || '')}</textarea></label>` : ''}
     <p class="note" id="a-note">Times are ${esc(place().name)} time.</p><p class="note err" id="a-err" role="alert"></p>
-    <div class="acts"><button type="submit" class="go">${old ? 'Save' : 'Add'}</button><button type="button" class="x">Cancel</button></div>${old ? '<button type="button" class="del">Delete event</button>' : ''}</form>`;
+    <div class="acts"><button type="button" class="x">Cancel</button><button type="submit" class="go">${old ? 'Save' : 'Add'}</button></div>${old ? '<button type="button" class="del">Delete event</button>' : ''}</form>`;
   const wall = i => Date.parse(`${$('a-d' + i).value}T${$('a-all').checked ? '00:00' : $('a-t' + i).value}Z`);
   // moving the start moves the end along, keeping the length
   let len = Math.max(0, all0 ? old.en - old.s - DAY : t1 - t0);
