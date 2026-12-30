@@ -154,8 +154,17 @@ function moonOn(dn) {
   const prev = news.filter(p => p.ms <= noon).pop(), next = news.find(p => p.ms > noon);
   const age = prev && next ? (noon - prev.ms) / (next.ms - prev.ms) : 0;
   const names = ['New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full moon', 'Waning gibbous', 'Last quarter', 'Waning crescent'];
-  return { ev, name: names[Math.round(age * 8) % 8], illum: Math.round((1 - Math.cos(2 * Math.PI * age)) / 2 * 100) };
+  return { ev, age, name: names[Math.round(age * 8) % 8], illum: Math.round((1 - Math.cos(2 * Math.PI * age)) / 2 * 100) };
 }
+// The moon as it looks that day, for the header: the full moon with its dark part shaded. The edge of
+// the light is half an ellipse (a thin crescent is brightened to be seen); the lit side is the right while waxing (seen from the north).
+function moonIcon(mo) {
+  const f = mo.ev ? [0, .5, 1, .5][mo.ev.q] : mo.illum / 100, wax = mo.ev ? mo.ev.q < 2 : mo.age < .5;
+  const name = mo.ev ? PHASE[mo.ev.q] : mo.name, r = 9.9, s = wax ? 0 : 1;   // s: which way round the dark side runs
+  const shade = f >= 1 ? '' : `<path class="shade" d="M0,${-r}A${r},${r} 0 0 ${s} 0,${r}A${f1(Math.abs(1 - 2 * f) * r)},${r} 0 0 ${f < .5 ? s : 1 - s} 0,${-r}Z"/>`;
+  return `<svg class="moon mi" viewBox="-10.5 -10.5 21 21" role="img" aria-label="${name}">${mo.ev && mo.ev.q === 0 ? MOON[0] : `<use href="#moon2"/>${f < .4 ? '<circle class="glow" r="9.8"/>' : ''}${shade}${f < 1 ? '<circle class="edge" r="10"/>' : ''}`}</svg>`;
+}
+const PHASE_AT = ['New at', 'First quarter at', 'Full at', 'Last quarter at'];
 function sunOn(dn) { const p = place(), s = Astro.sun(dn * DAY, p.lat, p.lon); return { rise: s.rise, set: s.set, len: Math.round((s.set - s.rise) / 6e4) }; }
 
 // weeks
@@ -1674,7 +1683,7 @@ function paintPanel() {
   if (h2.dataset.fit !== fitKey) { h2.innerHTML = hd(53, 'September', 'Summer', 2026); fitLine(h2, isWide() || (panelSplit && panelSplit.big) ? 26 : 21, 14); h2.dataset.fit = fitKey; }
   h2.innerHTML = hd(w.n, MONTHS[ymd(dn).m], se.s.name, ymd(dn).y, dn);
   const len = Math.round(s.len);
-  sub.innerHTML = `☀ ${hhmm(s.rise)}–${hhmm(s.set)} · ${Math.floor(len / 60)} h ${String(len % 60).padStart(2, '0')} · ${mo.ev ? `${PHASE[mo.ev.q]} ${hhmm(mo.ev.ms)}` : `Moon ${mo.illum}%`}${off !== off0 ? ` · ${off > off0 ? 'Clocks go forward' : 'Clocks go back'}` : ''}`;
+  sub.innerHTML = `☀ ${hhmm(s.rise)}–${hhmm(s.set)} · ${Math.floor(len / 60)} h ${String(len % 60).padStart(2, '0')} · ${moonIcon(mo)} ${mo.ev ? `${PHASE_AT[mo.ev.q]} ${hhmm(mo.ev.ms)}` : `${mo.illum}%`}${off !== off0 ? ` · ${off > off0 ? 'Clocks go forward' : 'Clocks go back'}` : ''}`;
   const tl = tideLine(dn), te = p.querySelector('.tide');
   te.innerHTML = tl; te.title = place().tide ? 'Official prediction, Instituto Hidrográfico: ' + TIDE_STATION[place().tide] : ''; te.hidden = !tl;
   fitLine(sub, 15, 11); fitLine(te, 15, 11);
