@@ -1,4 +1,6 @@
 // Reading one connection: an iCloud account over CalDAV, or an iCal (.ics) link.
+// Also saves new events to iCloud.
+import { buildEvent } from './newevent.js';
 
 
 const ICLOUD = 'https://caldav.icloud.com';
@@ -9,10 +11,17 @@ const first = (xml, name) => tags(xml, name)[0];
 const unxml = s => (s || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#13;/g, '\r').replace(/&amp;/g, '&').trim();
 const ymdCompact = ms => new Date(ms).toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
 
+const basicAuth = conn => 'Basic ' + btoa(unescape(encodeURIComponent(`${conn.username}:${conn.password}`)));
+// a shared or subscribed calendar may be read-only; if the server doesn't say, assume it can be changed
+function isReadOnly(resp) {
+  const p = first(resp, 'current-user-privilege-set');
+  return !!p && !/<(?:[\w-]+:)?(?:all|write|write-content|bind)\s*\/?>/.test(p);
+}
+
 async function dav(conn, method, url, depth, body) {
   const r = await fetch(url, {
     method, body,
-    headers: { Authorization: 'Basic ' + btoa(unescape(encodeURIComponent(`${conn.username}:${conn.password}`))), Depth: String(depth), 'Content-Type': 'application/xml; charset=utf-8' },
+    headers: { Authorization: basicAuth(conn), Depth: String(depth), 'Content-Type': 'application/xml; charset=utf-8' },
   });
   if (r.status === 401) throw new Error('iCloud refused the sign-in. Check the Apple ID and the app-specific password.');
   if (!r.ok && r.status !== 207) throw new Error(`iCloud answered ${r.status}`);
@@ -29,7 +38,7 @@ async function caldavCalendars(conn) {
   if (!home) throw new Error('iCloud did not return a calendar home');
   const homeUrl = new URL(home, p2.url).href;
   const p3 = await dav(conn, 'PROPFIND', homeUrl, 1,
-    '<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/"><d:prop><d:displayname/><d:resourcetype/><a:calendar-color/><c:supported-calendar-component-set/></d:prop></d:propfind>');
+    '<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/"><d:prop><d:displayname/><d:resourcetype/><a:calendar-color/><d:current-user-privilege-set/><c:supported-calendar-component-set/></d:prop></d:propfind>');
   const cals = [];
   for (const resp of tags(p3.text, 'response')) {
     const type = first(resp, 'resourcetype') || '';
@@ -37,7 +46,7 @@ async function caldavCalendars(conn) {
     const comps = first(resp, 'supported-calendar-component-set');
     if (comps && !/VEVENT/.test(comps)) continue;
     const href = unxml(first(resp, 'href'));
-    cals.push({ id: href, name: unxml(first(resp, 'displayname')) || 'Calendar', color: (unxml(first(resp, 'calendar-color')) || '').slice(0, 7) || null, url: new URL(href, homeUrl).href });
+    cals.push({ id: href, name: unxml(first(resp, 'displayname')) || 'Calendar', color: (unxml(first(resp, 'calendar-color')) || '').slice(0, 7) || null, url: new URL(href, homeUrl).href, readOnly: isReadOnly(resp) });
   }
   return cals;
 }
@@ -72,7 +81,7 @@ async function syncCaldav(conn, prev = {}) {
   let home = prev.home && /^https:\/\/[\w.-]+\.icloud\.com\//.test(prev.home) ? prev.home : null;
   let list;
   const listCals = async h => dav(conn, 'PROPFIND', h, 1,
-    `<d:propfind ${CS}><d:prop><d:displayname/><d:resourcetype/><a:calendar-color/><cs:getctag/><d:sync-token/><c:supported-calendar-component-set/></d:prop></d:propfind>`);
+    `<d:propfind ${CS}><d:prop><d:displayname/><d:resourcetype/><a:calendar-color/><cs:getctag/><d:sync-token/><d:current-user-privilege-set/><c:supported-calendar-component-set/></d:prop></d:propfind>`);
   try { if (!home) throw 0; list = await listCals(home); } catch { home = await caldavHome(conn); list = await listCals(home); }
   const cals = [];
   for (const resp of tags(list.text, 'response')) {
@@ -81,7 +90,7 @@ async function syncCaldav(conn, prev = {}) {
     if (comps && !/VEVENT/.test(comps)) continue;
     const href = unxml(first(resp, 'href'));
     cals.push({ id: href, url: new URL(href, home).href, name: unxml(first(resp, 'displayname')) || 'Calendar',
-      color: (unxml(first(resp, 'calendar-color')) || '').slice(0, 7) || null, ctag: unxml(first(resp, 'getctag')) || unxml(first(resp, 'sync-token')) });
+      color: (unxml(first(resp, 'calendar-color')) || '').slice(0, 7) || null, ctag: unxml(first(resp, 'getctag')) || unxml(first(resp, 'sync-token')), readOnly: isReadOnly(resp) });
   }
   const pc = prev.cals || {}, changes = {};
   await Promise.all(cals.map(async cal => {
@@ -108,7 +117,7 @@ async function syncCaldav(conn, prev = {}) {
   }));
   return {
     state: { home, cals: Object.fromEntries(cals.map(c => [c.id, { ctag: c.ctag, token: c.token }])) },
-    calendars: cals.map(({ id, name, color }) => ({ id, name, color })),
+    calendars: cals.map(({ id, name, color, readOnly }) => ({ id, name, color, readOnly })),
     changes,
   };
 }
@@ -138,6 +147,23 @@ async function syncIcs(conn, prev) {
 
 export async function syncConnection(conn, prev) {
   return conn.type === 'caldav' ? syncCaldav(conn, prev) : syncIcs(conn, prev);
+}
+
+// Save a new event (fields: see buildEvent in newevent.js) in one of the account's calendars.
+// Returns { uid, href, text }; href is also the event's key in later syncs. The calendar must be one iCloud lists for this account, so the sign-in
+// is never sent to an address the page made up. Saving the same uid again replaces it, so a retry
+// after a lost answer doesn't make a second event.
+export async function createEvent(conn, calId, event) {
+  if (!conn || conn.type !== 'caldav') throw new Error('Events can only be added to iCloud calendars');
+  const ev = buildEvent(event);
+  const cal = (await caldavCalendars(conn)).find(c => c.id === calId);
+  if (!cal) throw new Error('That calendar is no longer in your iCloud account');
+  if (cal.readOnly) throw new Error(`"${cal.name}" is read-only`);
+  const file = ev.uid + '.ics', dir = s => s.replace(/\/?$/, '/');
+  const r = await fetch(dir(cal.url) + file, { method: 'PUT', body: ev.text, headers: { Authorization: basicAuth(conn), 'Content-Type': 'text/calendar; charset=utf-8' } });
+  if (r.status === 403) throw new Error(`iCloud doesn't allow adding events to "${cal.name}"`);
+  if (!r.ok) throw new Error(`iCloud didn't save the event (${r.status})`);
+  return { uid: ev.uid, href: dir(cal.id) + file, text: ev.text };
 }
 
 // Quick check when a connection is added
