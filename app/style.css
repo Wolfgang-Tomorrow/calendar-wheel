@@ -9,6 +9,7 @@
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.4 'Jost',system-ui,sans-serif}
 body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
 #safe{position:fixed;bottom:0;left:0;width:1px;height:env(safe-area-inset-bottom);visibility:hidden}
+#safetop{position:fixed;top:0;left:0;width:1px;height:env(safe-area-inset-top);visibility:hidden}
 #stage{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
 #stage path,#stage circle{vector-effect:non-scaling-stroke}
 #stage text{text-anchor:middle;dominant-baseline:central;fill:var(--ink)}
@@ -235,3 +236,8 @@ body.wide #hint.hidden{opacity:0;transform:translateY(-6px);pointer-events:none}
 #hint .x svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 @media (hover:hover){#hint .x:hover{background:rgba(127,127,127,.26)}}
 #hint .x:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* split (Season zoom on the phone): header above the wheel, only the day list inside it */
+#panel.split h2{grid-template-columns:repeat(3,auto);justify-content:center;column-gap:.45em;line-height:1.15}
+#panel.split h2 .w{grid-column:1/-1;text-align:center}#panel.split h2 .y{text-align:left}
+#panel.split .sub{text-align:center}
+#panel.split .dlist{position:absolute;top:var(--ltop);left:var(--lside);right:var(--lside);bottom:0;margin:0}
