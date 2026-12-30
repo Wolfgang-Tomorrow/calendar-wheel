@@ -729,13 +729,14 @@ function zoomStep(n) { const i = Math.max(0, Math.min(LEVELS.length - 1, LEVELS.
 // Phone and Mac alike: one finger or the mouse drags the wheel round (any direction, following the
 // pointer in circles; a flick coasts on, then it settles on a whole day). Two fingers pinch to zoom,
 // one snapped level per step; on a Mac the trackpad pinch and the scroll wheel zoom (see below).
-// One finger zooms too, as in Maps: tap the wheel, touch it again and slide, up = in, down = out.
+// One finger zooms too, as in Apple Maps: tap the wheel or the panel, touch again and slide, up = in, down = out.
 let g = null;
 const pts = new Map();                       // touch points down on the wheel or panel
 const PINCH_STEP = Math.log(1.35);           // spread or squeeze by 35% = one zoom level
 const SLIDE_STEP = 48;                       // double-tap and slide: this many px = one zoom level
 const DOUBLE_MS = 300, DOUBLE_PX = 40;       // how soon and how near the second touch must follow the tap
-let lastTap = null;                          // the last quick tap on the wheel, while a second may follow
+let lastTap = null;                          // the last quick tap, while a second may follow
+let tapTimer = null;                         // what that tap opens waits until no second touch has come
 function zoomFrom(lv0, n) {                  // n levels in from where the gesture began
   const i = Math.max(0, Math.min(LEVELS.length - 1, lv0 - n));
   if (LEVELS[i] !== level) goTo(LEVELS[i], selDn, 1);
@@ -747,7 +748,7 @@ function onDown(e) {
   if (touch) {
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
-    const first = lastTap; lastTap = null;
+    const first = lastTap; lastTap = null; clearTimeout(tapTimer);
     if (pts.size === 2) {                    // second finger: stop spinning, start pinching
       scrollEnd();
       if (g && g.mode === 'time') { selDn = curDn(); goTo(level, selDn, 160); }
@@ -755,9 +756,9 @@ function onDown(e) {
       return;
     }
     if (pts.size > 2 || g) return;
-    if (first && e.currentTarget === S && performance.now() - first.t < DOUBLE_MS && Math.hypot(e.clientX - first.x, e.clientY - first.y) < DOUBLE_PX) {
+    if (first && performance.now() - first.t < DOUBLE_MS && Math.hypot(e.clientX - first.x, e.clientY - first.y) < DOUBLE_PX) {
       stop();
-      g = { id: e.pointerId, mode: 'slide', y0: e.clientY, n: 0, lv0: LEVELS.indexOf(level) };
+      g = { id: e.pointerId, mode: 'slide', x0: e.clientX, y0: e.clientY, far: false, open: first.open, n: 0, lv0: LEVELS.indexOf(level) };
       return;
     }
   } else if (g) return;
@@ -793,6 +794,7 @@ function onMove(e) {
   }
   if (e.pointerId !== g.id) return;
   if (g.mode === 'slide') {
+    if (Math.hypot(e.clientX - g.x0, e.clientY - g.y0) > 10) g.far = true;
     const n = Math.trunc((g.y0 - e.clientY) / SLIDE_STEP);   // + = up = zoom in, as in Apple Maps
     if (n !== g.n) { g.n = n; zoomFrom(g.lv0, n); }
     return;
@@ -828,9 +830,17 @@ function onUp(e) {
   if (e.pointerId !== g.id) return;
   const G = g; g = null;
   clearTimeout(G.lp);
-  if (G.mode === 'long' || G.mode === 'slide') return;
-  if (G.mode === 'tap' && G.touch && G.src === S && !G.moving && e.type === 'pointerup' && performance.now() - G.t0 < DOUBLE_MS) lastTap = { t: performance.now(), x: e.clientX, y: e.clientY };
-  if (G.mode === 'tap') return performance.now() - G.t0 < 450 && G.src.id === 'panel' && tap(e.clientX, e.clientY, G.src, G.target);
+  if (G.mode === 'long') return;
+  if (G.mode === 'slide') return !G.far && e.type === 'pointerup' && G.open && G.open();   // a double tap without a slide is a tap
+  if (G.mode === 'tap') {
+    const ms = performance.now() - G.t0, x = e.clientX, y = e.clientY;
+    const open = G.src.id === 'panel' && ms < 450 ? () => tap(x, y, G.src, G.target) : null;
+    if (G.touch && !G.moving && e.type === 'pointerup' && ms < DOUBLE_MS) {
+      lastTap = { t: performance.now(), x, y, open };
+      if (open) tapTimer = setTimeout(() => { lastTap = null; open(); }, DOUBLE_MS);
+    } else if (open && e.type === 'pointerup') open();
+    return;
+  }
   if (G.mode === 'time') fling(G.hist || []);
 }
 // Momentum: after a quick flick the wheel keeps turning and slows down like a real dial,
@@ -862,7 +872,7 @@ for (const el of [S, $('panel')]) {
   el.addEventListener('pointercancel', onUp);
 }
 // Safari would show its text magnifier on a double-tap that stays down
-S.addEventListener('touchstart', e => { if (g && g.mode === 'slide' && e.cancelable) e.preventDefault(); }, { passive: false });
+for (const el of [S, $('panel')]) el.addEventListener('touchstart', e => { if (g && g.mode === 'slide' && e.cancelable) e.preventDefault(); }, { passive: false });
 document.addEventListener('gesturestart', e => e.preventDefault());
 document.addEventListener('touchmove', e => { if (!e.target.closest('#settings,#evsheet .card,#addsheet .card,#confirm .card')) e.preventDefault(); }, { passive: false });
 
