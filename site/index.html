@@ -2126,10 +2126,11 @@ function rollEvent(n) {
     if (e.ctrlKey) return e.preventDefault();
     const d = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
     // a pause starts a new scroll; judged by when the events happened, as a busy page handles them late
-    if (e.timeStamp - seen > 220) { acc = 0; spent = own = false; last = 0; }
+    // (right after a roll the page is busiest, so a gap there means nothing)
+    if (e.timeStamp - seen > 320 && !(spent && e.timeStamp - since < 600)) { acc = 0; spent = own = false; last = 0; }
     seen = e.timeStamp;
     clearTimeout(idle);
-    idle = setTimeout(() => { acc = 0; if (curEv && !rolling) pull(0, 260); }, 220);
+    idle = setTimeout(() => { if (curEv && !rolling) pull(0, 260); }, 220);
     if (spent) {
       const push = e.timeStamp - since > 450 && Math.abs(d) > last * 1.6 + 12;
       last = Math.abs(d);
