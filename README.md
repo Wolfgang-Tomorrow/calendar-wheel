@@ -22,6 +22,9 @@ Screenshots use sample events.
 - **Zoom:** pinch: every 35% spread or squeeze snaps one level (Day, Week, Fortnight, Month, Two months,
   Season, Year; the phone starts at Week). On a Mac, pinch on the trackpad or scroll up and down; keys ↑ ↓. Zooming never pans or turns the wheel.
 - **Detail panel (+):** the same at every zoom: week, month, season and year on top; sunrise, sunset, daylight and moon; official high and low water times from the Instituto Hidrográfico for the nearest station to the chosen place (Tavira uses Vila Real de Santo António), fetched through the site's public `/tides`; multi-day events, then the 3 days before and after with their events; the selected day is bold in a red box, and the panel follows as you spin.
+- **Header above the wheel:** at Season zoom on the phone the week, month, season, sun, moon, tides and ongoing events sit above the wheel, and only the day list scrolls inside it.
+- **Duplicates:** an event that is in several calendars (same start, and same title or event ID) shows once, from the *Primary calendar* chosen in settings, or else from the first calendar that has it.
+- **Past events:** on today or a later day, the wheel's arcs go back 30 days; turn to yesterday or earlier and all past events show.
 - **Buttons:** ◎ (lower left) jumps to today, ⚙ (lower right) opens settings. The detail panel is always open;
   tap an event in it for details, hold it to open it in your calendar app. Events that last more than a day show as coloured arcs in the outermost ring, outside the days. Season names slide along their slice to stay on screen. Taps on the wheel do nothing. The panel takes the same gestures.
 

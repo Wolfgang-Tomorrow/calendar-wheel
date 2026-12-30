@@ -25,7 +25,7 @@ const PLACES = {
 const CFG = window.WHEEL_CFG || { api: null };
 
 // ---------------------------------------------------------------- settings
-const DEFAULTS = { weekStart: 'mon', dir: -1, place: 'tavira', holidays: 'pt', usHolidays: true, seasons: 'astro', moon: true, weekend: true, theme: 'auto', refresh: 15, hiddenCals: [] };
+const DEFAULTS = { weekStart: 'mon', dir: -1, place: 'tavira', holidays: 'pt', usHolidays: true, seasons: 'astro', moon: true, weekend: true, theme: 'auto', refresh: 15, hiddenCals: [], primaryCal: '' };
 let set = { ...DEFAULTS };
 try { Object.assign(set, JSON.parse(localStorage.getItem('wheel.settings') || '{}')); } catch (e) { /* storage unavailable */ }
 const saveSettings = () => { try { localStorage.setItem('wheel.settings', JSON.stringify(set)); } catch (e) { /* ignore */ } };
@@ -229,6 +229,7 @@ function expandEvents() {
   const from = Date.UTC(y - 2, 0, 1), to = Date.UTC(y + 3, 0, 1), map = {};
   spans = [];
   calendars = [];
+  allEvents = [];
   let n = 0;
   for (const [cid, c] of Object.entries(store.conns)) for (const cal of c.calendars || []) {
     const id = cid + ':' + cal.id;
@@ -239,6 +240,7 @@ function expandEvents() {
       const d0 = e.allDay ? Math.round(s / DAY) : (p => dnOf(p.year, p.month - 1, p.day))(localParts(s));
       const d1 = e.allDay ? Math.round(en / DAY) - 1 : (p => dnOf(p.year, p.month - 1, p.day))(localParts(Math.max(s, en - 1)));
       const ev = { ...e, s, en, cal: id, color: cal.color };
+      allEvents.push(ev);
       // multi-day only when it spans days AND lasts 36 hours or more; a shorter event that crosses
       // midnight (a late party, a night flight) stays a single-day event on the day it starts
       const multi = d1 > d0 && en - s >= 36 * 36e5, last = multi ? d1 : d0;
@@ -247,6 +249,7 @@ function expandEvents() {
       n++;
     }
   }
+  markDuplicates();
   events = map; built = null; draw(); paintPanel();
   return n;
 }
@@ -284,7 +287,27 @@ async function syncEvents(force) {
   } catch (err) { evStatus = 'Sync failed: ' + err.message; }
   syncing = false; paintStatus();
 }
-const eventsOn = dn => (events[dn] || []).filter(e => !set.hiddenCals.includes(e.cal));
+// The same event in several calendars is shown once: from the primary calendar if it has it, else from
+// the first calendar in the list that does. "The same" = same start, and same title or same event ID.
+// Calendars switched off in settings don't count, and repeats within one calendar are left alone.
+let allEvents = [], dups = new Set();
+function markDuplicates() {
+  dups = new Set();
+  const order = calendars.map(c => c.id).filter(id => !set.hiddenCals.includes(id));
+  if (order.includes(set.primaryCal)) order.unshift(...order.splice(order.indexOf(set.primaryCal), 1));
+  const rank = new Map(order.map((id, i) => [id, i])), seen = new Map();   // key -> calendar that shows it
+  for (const e of allEvents.filter(x => rank.has(x.cal)).sort((a, b) => rank.get(a.cal) - rank.get(b.cal))) {
+    const at = (e.allDay ? 'd' : 't') + e.s, title = (e.title || '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+    const keys = [title && at + '|t|' + title, e.uid && at + '|u|' + e.uid].filter(Boolean);
+    if (keys.some(k => seen.has(k) && seen.get(k) !== e.cal)) dups.add(e);
+    else for (const k of keys) seen.set(k, e.cal);
+  }
+}
+const shown = e => !set.hiddenCals.includes(e.cal) && !dups.has(e);
+const eventsOn = dn => (events[dn] || []).filter(shown);
+// Looking at today or later, the wheel shows past events only from the last 30 days; on a past day, all.
+const PAST_DAYS = 30;
+const oldestDn = () => selDn < todayDn() ? -Infinity : todayDn() - PAST_DAYS;
 let syncTimer = null;
 function scheduleSync() { clearInterval(syncTimer); if (CFG.api && set.refresh > 0) syncTimer = setInterval(() => syncEvents(true), set.refresh * 6e4); }
 if (window.WHEEL_CFG) document.addEventListener('visibilitychange', () => { if (!document.hidden && !account) loadAccount(); });
@@ -349,14 +372,15 @@ function build() {
   if (account && expandedFor !== null && expandedFor !== ymd(curDn()).y) expandEvents();
   const c = ymd(curDn()), cm = c.y * 12 + c.m;
   const curSeasonT = seasonAt(turnOf(selDn) + .5 / 365).s.T;
-  const key = cm + '|' + curSeasonT + JSON.stringify(set);
+  const oldest = oldestDn();
+  const key = [cm, curSeasonT, oldest, todayDn(), JSON.stringify(set)].join('|');
   if (built === key) return;
   built = key;
   const m0 = cm - 6, from = dnOf(Math.floor(m0 / 12), m0 % 12, 1), to = dnOf(Math.floor((m0 + 12) / 12), (m0 + 12) % 12, 1);
   const A = dn => angT(turnOf(dn));
   const out = [], wk = [], hol = [], tick = [], tickL = [], dlab = [];
   // multi-day events: arcs in lanes between the days and the months, first-come lanes, at most 3
-  const vis = spans.filter(x => x.d1 >= from && x.d0 < to && !set.hiddenCals.includes(x.ev.cal)).sort((a, b) => a.d0 - b.d0 || b.d1 - a.d1);
+  const vis = spans.filter(x => x.d1 >= from && x.d1 >= oldest && x.d0 < to && shown(x.ev)).sort((a, b) => a.d0 - b.d0 || b.d1 - a.d1);
   const spanSet = new Set(vis.map(x => x.ev)), laneEnd = [], arcs = [];
   for (const x of vis) {
     let i = laneEnd.findIndex(e => e < x.d0); if (i < 0) { if (laneEnd.length >= 3) continue; i = laneEnd.length; }
@@ -526,25 +550,40 @@ function render() {
 //    becomes the oblong framed by the wheel's inner circle, and its text starts lower to fit.
 //  - cap: when the whole wheel is on screen (fully zoomed out) the panel fills the top and its lower
 //    edge hugs the wheel's rim from above without touching it.
-let panelShape = '', panelArc = null, panelCap = null;
+//  - split: when there is room for the header above the wheel and a useful circle inside it (Season
+//    zoom), the header fills the top like the cap and only the day list sits inside the wheel.
+let panelShape = '', panelArc = null, panelCap = null, panelSplit = null;
 function shapePanel(cx, cy) {
   const p = $('panel');
-  if (isWide()) { if (panelShape) { p.removeAttribute('style'); p.classList.remove('oblong'); panelShape = ''; panelArc = panelCap = null; panelFade(); } return; }
+  if (isWide()) { if (panelShape) { p.removeAttribute('style'); p.classList.remove('oblong', 'split'); panelShape = ''; panelArc = panelCap = panelSplit = null; panelFade(); } return; }
   const W = view.W, H = view.H, safe = $('safe').getBoundingClientRect().height;
   const rimR = R.rim * st.k, gap = 10;
   let r = 0;
-  panelArc = panelCap = null;
-  if (cy + rimR <= H - 4 && cy - rimR - gap > H * .3) panelCap = { cx, cy, r: rimR + gap };
+  panelArc = panelCap = panelSplit = null;
+  const inR = R.seasonIn * st.k - 8, headTop = $('safetop').getBoundingClientRect().height + 10, headBot = cy - rimR - gap;
+  if (level !== 'year' && inR > 140 && cy + inR < H - 60 && headBot - headTop >= 100) { r = inR; panelSplit = { bottom: headBot, big: headBot - headTop >= 150 }; }
+  else if (cy + rimR <= H - 4 && cy - rimR - gap > H * .3) panelCap = { cx, cy, r: rimR + gap };
   else for (const ring of [R.seasonIn, R.monthIn, R.dayIn]) {
     const rr = ring * st.k - 8, bottom = cy + rr;
     if (rr > 110 && bottom > H * .34 && bottom < H - 120) { r = rr; break; }
   }
   let key, css, oblong = false;
-  if (panelCap) {
-    const { r: rg } = panelCap;
+  // the area above the wheel, its lower edge hugging the rim
+  const capPath = rg => {
     let hp, path;
     if (rg >= W / 2) { hp = cy - Math.sqrt(rg * rg - (W / 2) ** 2); path = `M0 0H${W}V${hp.toFixed(1)}A${rg.toFixed(1)} ${rg.toFixed(1)} 0 0 0 0 ${hp.toFixed(1)}Z`; }
     else { hp = cy; path = `M0 0H${W}V${cy.toFixed(1)}H${(cx + rg).toFixed(1)}A${rg.toFixed(1)} ${rg.toFixed(1)} 0 0 0 ${(cx - rg).toFixed(1)} ${cy.toFixed(1)}H0Z`; }
+    return { hp, path };
+  };
+  if (panelSplit) {
+    panelArc = { cx, cy, r };
+    const { path } = capPath(rimR + gap), side = (W - 2 * r) / 2 + 18;
+    const circle = `M${(cx - r).toFixed(1)} ${cy.toFixed(1)}a${r.toFixed(1)} ${r.toFixed(1)} 0 1 1 ${(2 * r).toFixed(1)} 0a${r.toFixed(1)} ${r.toFixed(1)} 0 1 1 ${(-2 * r).toFixed(1)} 0Z`;
+    key = `split ${Math.round(cy)} ${Math.round(r)} ${Math.round(cx)} ${Math.round(headTop)} ${Math.round(headBot)}`;
+    css = { height: (cy + r) + 'px', maxHeight: 'none', clipPath: `path('${path}${circle}')`, padding: `${headTop.toFixed(0)}px 18px 0` };
+    p.style.setProperty('--ltop', (cy - r) + 'px'); p.style.setProperty('--lside', side + 'px');
+  } else if (panelCap) {
+    const { r: rg } = panelCap, { hp, path } = capPath(rg);
     key = `cap ${Math.round(hp)} ${Math.round(rg)} ${Math.round(cx)}`;
     css = { height: hp + 'px', maxHeight: 'none', clipPath: `path('${path}')`, padding: '' };
   } else if (r) {
@@ -565,7 +604,7 @@ function shapePanel(cx, cy) {
     css = { height: '', maxHeight: '', clipPath: '', padding: '' };
   }
   if (key !== panelShape) {
-    Object.assign(p.style, css); p.classList.toggle('oblong', oblong);
+    Object.assign(p.style, css); p.classList.toggle('oblong', oblong); p.classList.toggle('split', !!panelSplit);
     panelShape = key; if (pBase !== null) paintPanel(); else panelFade();
   }
 }
@@ -932,8 +971,8 @@ function paintPanel() {
   // fitted once per panel width to the longest date, so it doesn't change from day to day either.
   // Header: week, month, season, year in fixed columns (the day itself is in the list below)
   const hd = (wk, m, sn, y, dd) => `<span class="w">${dd ? link(dd, 'Week ' + wk, 'week') : 'Week ' + wk}</span><span class="m">${m}</span><span class="s">${dd ? link(dd, sn, 'season') : sn}</span><span class="y">${y}</span>`;
-  const fitKey = h2.clientWidth + (isWide() ? 'w' : 'n') + (p.classList.contains('oblong') ? 'o' : '');
-  if (h2.dataset.fit !== fitKey) { h2.innerHTML = hd(53, 'September', 'Summer', 2026); fitLine(h2, isWide() ? 26 : 21, 14); h2.dataset.fit = fitKey; }
+  const fitKey = h2.clientWidth + (isWide() ? 'w' : 'n') + (p.classList.contains('oblong') ? 'o' : '') + (panelSplit ? panelSplit.big ? 'S' : 's' : '');
+  if (h2.dataset.fit !== fitKey) { h2.innerHTML = hd(53, 'September', 'Summer', 2026); fitLine(h2, isWide() || (panelSplit && panelSplit.big) ? 26 : 21, 14); h2.dataset.fit = fitKey; }
   h2.innerHTML = hd(w.n, MONTHS[ymd(dn).m], se.s.name, ymd(dn).y, dn);
   const len = Math.round(s.len);
   sub.innerHTML = `☀ ${hhmm(s.rise)}–${hhmm(s.set)} · ${Math.floor(len / 60)} h ${String(len % 60).padStart(2, '0')} · ${mo.ev ? `${PHASE[mo.ev.q]} ${hhmm(mo.ev.ms)}` : `Moon ${mo.illum}%`}${off !== off0 ? ` · ${off > off0 ? 'Clocks go forward' : 'Clocks go back'}` : ''}`;
@@ -942,10 +981,18 @@ function paintPanel() {
   const wide = isWide();
   fitLine(sub, 15, 11); fitLine(p.querySelector('.tide'), 15, 11);
   // multi-day events touching the days around the selected one (only redrawn when the list changes)
-  const multi = spans.filter(x => x.d1 >= a && x.d0 < b && !set.hiddenCals.includes(x.ev.cal)).sort((x, y) => x.d0 - y.d0 || y.d1 - x.d1);
+  const multi = spans.filter(x => x.d1 >= a && x.d0 < b && shown(x.ev)).sort((x, y) => x.d0 - y.d0 || y.d1 - x.d1);
   const multiSet = new Set(spans.map(x => x.ev));
   const range = x => x.d0 === x.d1 ? fmt(x.d0, short) : ymd(x.d0).m === ymd(x.d1).m ? `${ymd(x.d0).d}–${fmt(x.d1, short)}` : `${fmt(x.d0, short)} – ${fmt(x.d1, short)}`;
-  const on = multi.length ? `<h3>Ongoing</h3><ul class="multi">${multi.map(x => `<li data-ev="${evKey(x.ev)}" class="${x.d0 <= dn && dn <= x.d1 ? 'on' : ''}"><span class="t">${sw(x.ev)}${esc(x.ev.title || '(no title)')}</span><span class="k">${range(x)}</span></li>`).join('')}</ul>` : '';
+  // above the wheel only so many rows fit: those on the selected day come first, the rest are counted
+  let rows = multi;
+  if (panelSplit) {
+    const room = Math.max(0, Math.floor((panelSplit.bottom - p.querySelector('.pm').offsetTop - 26) / 32));
+    const now = x => x.d0 <= dn && dn <= x.d1;
+    if (multi.length > room) rows = [...multi.filter(now), ...multi.filter(x => !now(x))].slice(0, room);
+  }
+  const more = multi.length - rows.length;
+  const on = multi.length ? `<h3>Ongoing${more ? ` · ${more}${rows.length ? ' more' : ''}` : ''}</h3><ul class="multi">${rows.map(x => `<li data-ev="${evKey(x.ev)}" class="${x.d0 <= dn && dn <= x.d1 ? 'on' : ''}"><span class="t">${sw(x.ev)}${esc(x.ev.title || '(no title)')}</span><span class="k">${range(x)}</span></li>`).join('')}</ul>` : '';
   if (on !== pOn) { pOn = on; p.querySelector('.pm').innerHTML = on; }
   // the day list
   const L = p.querySelector('.dlist'), inner = L.querySelector('.dl-in'), sk = JSON.stringify(set) + todayDn();
@@ -994,9 +1041,12 @@ let prevPanelDn = null;
 
 // ---------------------------------------------------------------- settings
 function openSettings() {
-  const opt = (k, v, txt) => `<option value="${v}"${String(set[k]) === String(v) ? ' selected' : ''}>${txt}</option>`;
+  const opt = (k, v, txt) => `<option value="${v}"${esc(set[k]) === String(v) ? ' selected' : ''}>${txt}</option>`;
   const sel = (k, label, opts) => `<label class="row"><span>${label}</span><select data-k="${k}">${opts.map(([v, t]) => opt(k, v, t)).join('')}</select></label>`;
   const chk = (k, label) => `<label class="row"><span>${label}</span><input type="checkbox" data-k="${k}"${set[k] ? ' checked' : ''}></label>`;
+  const calName = c => { const conn = connOf({ cal: c.id }); return esc(c.name + (conn && conn.label && conn.label !== c.name ? ` (${conn.label})` : '')); };
+  const primary = calendars.length > 1 ? sel('primaryCal', 'Primary calendar', [['', 'First in the list'], ...calendars.map(c => [esc(c.id), calName(c)])])
+    + '<p class="status">An event that is in several calendars is shown once, from the primary calendar.</p>' : '';
   const cals = calendars.map(c => `<label class="row"><span><i class="sw" style="background:${esc(c.color || 'var(--accent)')}"></i>${esc(c.name)}</span><input type="checkbox" data-cal="${esc(c.id)}"${set.hiddenCals.includes(c.id) ? '' : ' checked'}></label>`).join('');
   $('settings').innerHTML = `<div class="sbar"><h2>Settings</h2><button class="x" aria-label="Close">✕</button></div>
     <h3>Calendar</h3>
@@ -1011,7 +1061,7 @@ function openSettings() {
     ${sel('theme', 'Appearance', [['auto', 'Match device'], ['light', 'Light'], ['dark', 'Dark']])}
     <h3>Your calendars</h3><div id="acct"></div>
     ${sel('refresh', 'Refresh', [[15, 'Every 15 minutes'], [60, 'Every hour'], [0, 'Only by hand']])}
-    ${cals}`;
+    ${primary}${cals}`;
   paintAccount();
   $('settings').classList.remove('hidden');
   $('settings').querySelector('.x').onclick = closeSettings;
@@ -1019,11 +1069,12 @@ function openSettings() {
     const k = el.dataset.k;
     set[k] = el.type === 'checkbox' ? el.checked : (typeof DEFAULTS[k] === 'number' ? +el.value : el.value);
     if (k === 'dir') { const T = curT(); st.th = -set.dir * 360 * T; }
+    if (k === 'primaryCal') markDuplicates();
     applyTheme(); saveSettings(); built = null; hubKey = ''; scheduleSync(); goTo(level, selDn, 1);
   }));
   $('settings').querySelectorAll('[data-cal]').forEach(el => el.addEventListener('change', () => {
     const id = el.dataset.cal; set.hiddenCals = set.hiddenCals.filter(x => x !== id); if (!el.checked) set.hiddenCals.push(id);
-    saveSettings(); built = null; draw(); paintPanel();
+    markDuplicates(); saveSettings(); built = null; draw(); paintPanel();
   }));
 }
 function paintAccount() {
